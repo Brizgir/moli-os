@@ -69,6 +69,16 @@ impl Order {
     }
 }
 
+/// What ends a wait away from the device.
+enum Wake {
+    /// Time to try again: the backoff ended, or the address changed.
+    Retry,
+    /// Someone gave an order: try now, and send it once connected.
+    Order(Order),
+    /// The driver is gone.
+    Gone,
+}
+
 pub struct Link {
     pub index: usize,
     pub device: Arc<TuyaDevice>,
@@ -236,12 +246,14 @@ impl Link {
         // Where the device file has it: an address proven elsewhere is
         // reported once (only an address the file had is ever corrected).
         let mut settled = self.device.ip.clone();
+        // An order that woke the link: sent as soon as the device answers.
+        let mut held: Option<Order> = None;
         loop {
             let Some((ip, announced)) = self.address.borrow().clone() else {
                 if online.is_none() {
                     self.set_online(&mut online, false).await;
                 }
-                if !self.idle(None, &mut watching).await {
+                if matches!(self.idle(None, &mut watching).await, Wake::Gone) {
                     return;
                 }
                 continue;
@@ -249,8 +261,17 @@ impl Link {
             let version = floor.version(&self.device.name, announced);
             let started = Instant::now();
             let result = self
-                .session(&ip, version, (&mut online, &mut settled), &mut floor)
+                .session(
+                    &ip,
+                    version,
+                    (&mut online, &mut settled),
+                    &mut floor,
+                    &mut held,
+                )
                 .await;
+            if let Some(order) = held.take() {
+                order.refuse(self.unreachable());
+            }
             if self.up.is_closed() {
                 return;
             }
@@ -264,8 +285,10 @@ impl Link {
             if started.elapsed() > Duration::from_secs(60) {
                 backoff = Duration::from_secs(2);
             }
-            if !self.idle(Some(backoff), &mut watching).await {
-                return;
+            match self.idle(Some(backoff), &mut watching).await {
+                Wake::Gone => return,
+                Wake::Order(order) => held = Some(order),
+                Wake::Retry => {}
             }
             backoff = (backoff * 2).min(BACKOFF_MAX);
         }
@@ -293,30 +316,34 @@ impl Link {
         let _ = self.up.send(moved).await;
     }
 
-    /// Away from the device: refuse orders until the backoff ends (if any)
-    /// or the address changes. `false`: the driver is gone.
-    async fn idle(&mut self, backoff: Option<Duration>, watching: &mut bool) -> bool {
+    /// Away from the device, until the backoff ends (if any) or the
+    /// address changes. An order wakes the link at once when there is an
+    /// address to try: a device back on the network before the backoff
+    /// ends is not refused for it. Without an address, orders are refused.
+    async fn idle(&mut self, backoff: Option<Duration>, watching: &mut bool) -> Wake {
         let wake = tokio::time::sleep(backoff.unwrap_or(Duration::from_secs(86_400)));
         tokio::pin!(wake);
         loop {
             tokio::select! {
-                () = &mut wake, if backoff.is_some() => return true,
+                () = &mut wake, if backoff.is_some() => return Wake::Retry,
                 changed = self.address.changed(), if *watching => {
                     if changed.is_err() {
                         *watching = false;
                         continue;
                     }
-                    return true;
+                    return Wake::Retry;
                 }
                 order = self.orders.recv() => match order {
-                    Some(order) => order.refuse(moli_i18n::tr!(
-                        "pilotes.tuya.injoignable",
-                        name = self.device.name.trim()
-                    )),
-                    None => return false,
+                    Some(order) if backoff.is_some() => return Wake::Order(order),
+                    Some(order) => order.refuse(self.unreachable()),
+                    None => return Wake::Gone,
                 },
             }
         }
+    }
+
+    fn unreachable(&self) -> String {
+        moli_i18n::tr!("pilotes.tuya.injoignable", name = self.device.name.trim())
     }
 
     /// One connection, until it fails.
@@ -326,6 +353,7 @@ impl Link {
         version: Version,
         (online, settled): (&mut Option<bool>, &mut Option<String>),
         floor: &mut Floor,
+        held: &mut Option<Order>,
     ) -> Result<(), LinkError> {
         let stream = timeout(CONNECT, TcpStream::connect((ip, PORT)))
             .await
@@ -374,6 +402,17 @@ impl Link {
         let mut heard = Instant::now();
         // Orders sent, waiting for the device's acknowledgement.
         let mut pending: Pending = Vec::new();
+        if let Some(order) = held.take() {
+            pass(
+                order,
+                &mut codec,
+                &mut writer,
+                id,
+                mist.as_mut(),
+                &mut pending,
+            )
+            .await?;
+        }
         loop {
             let mut chunk = [0u8; 2048];
             tokio::select! {
@@ -411,15 +450,7 @@ impl Link {
                 }
                 order = self.orders.recv() => {
                     let Some(order) = order else { return Ok(()) };
-                    if order.stale() {
-                        order.refuse(moli_i18n::tr!("pilotes.tuya.expire"));
-                        continue;
-                    }
-                    if let Some(timer) = mist.as_mut() {
-                        timer.written(&order.dps);
-                    }
-                    send_order(&mut codec, &mut writer, id, &order.dps).await?;
-                    pending.push((Instant::now(), order.done));
+                    pass(order, &mut codec, &mut writer, id, mist.as_mut(), &mut pending).await?;
                 }
             }
         }
@@ -518,6 +549,28 @@ fn acknowledged(frame: &Frame, pending: &mut Pending) {
     for (_, done) in pending.drain(..) {
         let _ = done.send(outcome.clone());
     }
+}
+
+/// An order goes to the device, unless its caller gave up; then it waits
+/// for the acknowledgement.
+async fn pass(
+    order: Order,
+    codec: &mut Codec,
+    writer: &mut OwnedWriteHalf,
+    id: &str,
+    mist: Option<&mut MistTimer>,
+    pending: &mut Pending,
+) -> Result<(), LinkError> {
+    if order.stale() {
+        order.refuse(moli_i18n::tr!("pilotes.tuya.expire"));
+        return Ok(());
+    }
+    if let Some(timer) = mist {
+        timer.written(&order.dps);
+    }
+    send_order(codec, writer, id, &order.dps).await?;
+    pending.push((Instant::now(), order.done));
+    Ok(())
 }
 
 async fn send_order(
@@ -759,6 +812,7 @@ mod tests {
                 Version::V33,
                 (&mut Some(false), &mut None),
                 &mut Floor::new(None),
+                &mut None,
             )
             .await
         });
@@ -842,5 +896,59 @@ mod tests {
         assert!(matches!(rx.try_recv(), Ok(Up::Online(3, true))));
         link.set_online(&mut online, false).await;
         assert!(!link.reachable.load(Ordering::Relaxed));
+    }
+
+    /// An order switching the device on; its answer, within a second.
+    async fn order(orders: &mpsc::Sender<Order>) -> Result<(), String> {
+        let (done, outcome) = oneshot::channel();
+        let order = Order {
+            dps: dps(json!({"1": true})),
+            done,
+            at: Instant::now(),
+        };
+        orders.send(order).await.unwrap();
+        timeout(Duration::from_secs(1), outcome)
+            .await
+            .expect("an answer within a second")
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_order_while_the_link_waits_tries_the_device_at_once() {
+        const AT: &str = "127.0.0.32";
+        let (up, mut events) = mpsc::channel(8);
+        let (_address, address) = watch::channel(Some((AT.to_owned(), Version::V33)));
+        let (orders, rx) = mpsc::channel(1);
+        let link = Link {
+            index: 0,
+            device: Arc::new(diffuser()),
+            key: KEY,
+            address,
+            orders: rx,
+            up,
+            reachable: Arc::new(AtomicBool::new(false)),
+        };
+        let running = tokio::spawn(link.run());
+        // Nobody listens: the link goes offline and waits seconds to try again.
+        assert!(matches!(events.recv().await, Some(Up::Online(0, false))));
+        // Still nobody: the order is tried at once, then refused.
+        assert!(order(&orders).await.is_err());
+        // Back long before the wait ends: the next order reaches the device.
+        let listener = TcpListener::bind((AT, PORT)).await.unwrap();
+        let device = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            assert_eq!(request(&mut stream).await.0, cmd::DP_QUERY);
+            let (command, json) = request(&mut stream).await;
+            assert_eq!(command, cmd::CONTROL);
+            assert_eq!(json["dps"], json!({"1": true}));
+            stream
+                .write_all(&from_device(cmd::CONTROL, b""))
+                .await
+                .unwrap();
+            stream
+        });
+        assert_eq!(order(&orders).await, Ok(()));
+        let _stream = device.await.unwrap();
+        running.abort();
     }
 }
