@@ -17,11 +17,14 @@ Moli runs a home: knowing its trust model helps you install it safely and find w
   any program on the network can claim to be the dashboard: only the code proves a person
   (typed once, a session lasts 30 days on that browser). The code is also needed to approve
   what commits the house: an automation, an order an agent asked for. Set `[guard] dashboard =
-  "pin"` to require the code for every command.
+  "pin"` to require the code for every command: from the dashboard, an agent, a script or the
+  command line alike, the order waits for a person (only automations a person approved still
+  run on their own).
 - **Agents never act freely.** Orders from agents (MCP), scripts (REST), the command line, and
   anything that only claims to be the dashboard go through the guard: in protected rooms (and,
-  for agents and scripts, during quiet hours) they wait for a person. An automation written by
-  an agent stays a draft until a person approves its exact version.
+  for agents and scripts, during quiet hours; in `pin` mode, everywhere and always) they wait
+  for a person. An automation written by an agent stays a draft until a person approves its
+  exact version.
 - **Browsers**: a write sent from another site's page (by its `Origin` or `Sec-Fetch-Site`) is
   refused, and no page can show the dashboard inside a frame.
 - **A demo house** (`[server] demo = true`) lets anyone play with it, from anywhere, and keeps
