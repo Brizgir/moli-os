@@ -1,4 +1,5 @@
 <script>
+  import { onMount } from 'svelte';
   import { home, hub, confirmHeld, dismissHeld, refreshSession } from '../lib/home.svelte.js';
   import { t } from '../../lib/i18n.svelte.js';
   import Icon from './Icon.svelte';
@@ -9,6 +10,9 @@
    *  code for anyone else. Then the action goes on. */
   let pin = $state('');
   let error = $state('');
+  let sheet = $state();
+  // The keyboard comes here: the code never lands in the field behind.
+  onMount(() => sheet.focus());
   let busy = $state(false);
   // « enter » the code; or « new » then « confirm » a new one, after the
   // « current » one unless an owner chooses.
@@ -113,7 +117,7 @@
 <svelte:window onkeydown={onkey} />
 
 <div class="scrim" role="presentation" onclick={dismissHeld}></div>
-<div class="sheet" role="dialog" aria-modal="true" aria-label={t('commun.code.confirmer')}>
+<div class="sheet" bind:this={sheet} tabindex="-1" role="dialog" aria-modal="true" aria-label={t('commun.code.confirmer')}>
   <span class="lock"><Icon name="lock" size={26} /></span>
   <h2>{mode === 'enter' ? (home.held?.label ?? t('commun.code.cette_action')) : mode === 'current' ? t('commun.code.actuel') : t('commun.code.nouveau')}</h2>
   <p class="why">{reason}</p>
@@ -146,6 +150,7 @@
   }
 
   .sheet {
+    outline: none;
     position: fixed;
     left: 50%;
     top: 50%;
