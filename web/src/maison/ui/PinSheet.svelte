@@ -107,6 +107,11 @@
   }
 
   function onkey(e) {
+    if (!sheet.contains(document.activeElement)) {
+      // Still in a field behind: the key is for the code, not for that field.
+      e.preventDefault();
+      sheet.focus();
+    }
     if (/^[0-9]$/.test(e.key)) press(e.key);
     else if (e.key === 'Backspace') pin = pin.slice(0, -1);
     else if (e.key === 'Enter') submit();
