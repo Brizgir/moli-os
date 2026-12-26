@@ -353,6 +353,7 @@ async fn serve(config: Config, boot: Instant) -> anyhow::Result<()> {
     let (mut tasks, gates) = spawn_drivers(&config, &hub, &cancel)?;
     tasks.extend(spawn_house_drivers(&config, &hub, energy.as_ref(), &cancel));
     tasks.extend(start_captures(&config, &hub, &cancel));
+    let scenes = start_scenes(&config, &hub, &cancel, &mut tasks);
     let (household, whereabouts) = spawn_household(&config, &hub, gates.phones.clone(), &cancel);
     tasks.push(whereabouts);
 
@@ -389,6 +390,8 @@ async fn serve(config: Config, boot: Instant) -> anyhow::Result<()> {
         machines: gates.machines,
         weather: weather(&config),
         tls: tls.clone(),
+        matter: start_matter(&config, &hub, &cancel),
+        scenes,
     };
     let watching = tls.map(|tls| tls.watch(cancel.clone()));
     let app = moli_api::router(hub.clone(), cancel.clone(), &surfaces);
@@ -411,6 +414,43 @@ async fn serve(config: Config, boot: Instant) -> anyhow::Result<()> {
         .await
         .context("final state cache write")?;
     Ok(())
+}
+
+/// The scenes a person saved, and the device that plays them. An unreadable
+/// file is said, not fatal: it is never written over.
+fn start_scenes(
+    config: &Config,
+    hub: &Hub,
+    cancel: &CancellationToken,
+    tasks: &mut Vec<tokio::task::JoinHandle<()>>,
+) -> Option<moli_scenes::Book> {
+    let book = moli_scenes::Book::open(&config.server.data_dir.join("scenes.json"))
+        .inspect_err(|e| tracing::error!(error = %format!("{e:#}"), "scenes: none"))
+        .ok()?;
+    // The rhythm follows the house's clock; an unknown zone falls back to UTC.
+    let zone = jiff::tz::TimeZone::get(&config.zone.name).unwrap_or(jiff::tz::TimeZone::UTC);
+    tasks.push(spawn_driver(
+        hub,
+        InstanceId::from(moli_scenes::INSTANCE),
+        Arc::new(moli_scenes::Scenes::new(hub.clone(), book.clone(), zone)),
+        cancel.clone(),
+    ));
+    Some(book)
+}
+
+/// The bridge to the home's voice assistants: off until a person turns it on.
+/// A house without it is still a house: a failure is said, not fatal.
+fn start_matter(
+    config: &Config,
+    hub: &Hub,
+    cancel: &CancellationToken,
+) -> Option<moli_matter::Bridge> {
+    if config.server.demo {
+        return None;
+    }
+    moli_matter::Bridge::open(hub, &config.server.data_dir, cancel.clone())
+        .inspect_err(|e| tracing::error!(error = %format!("{e:#}"), "matter: no bridge"))
+        .ok()
 }
 
 /// The HTTP listener and, with `[server.tls]`, the HTTPS one Moli serves

@@ -22,7 +22,7 @@ const DATABASES: [&str; 2] = ["history.db", "energy.db"];
 /// what the house records): a restore point copies these before an agent's
 /// first write (`moli_runtime::changes`), and `moli-os restore` puts such a
 /// point back like a backup.
-pub const CONFIG_FILES: [&str; 9] = [
+pub const CONFIG_FILES: [&str; 11] = [
     "moli.toml",
     "plan.json",
     "phones.json",
@@ -32,10 +32,12 @@ pub const CONFIG_FILES: [&str; 9] = [
     "people.json",
     "tuya.json",
     "automations.json",
+    "matter.json",
+    "scenes.json",
 ];
 
 /// Everything else worth keeping (missing ones are skipped).
-const FILES: [&str; 19] = [
+const FILES: [&str; 21] = [
     "moli.toml",
     "plan.json",
     "phones.json",
@@ -47,6 +49,8 @@ const FILES: [&str; 19] = [
     "people.json",
     "tuya.json",
     "automations.json",
+    "matter.json",
+    "scenes.json",
     "automation-runs.jsonl",
     moli_runtime::changes::FILE,
     "journal.jsonl",

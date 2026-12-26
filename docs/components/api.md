@@ -396,6 +396,15 @@ Légende « Accès » : **libre** = aucune condition au-delà de la garde `Host`
 | PUT | `/api/integrations/netatmo-app` | **humain** | `{client_id, client_secret, instance?}` (l'app de dev.netatmo.com) | `{stored, instance}` ; le pilote, qui attend, les prend en moins de 5 s | `403` ; `404` pas de pilote netatmo ; `422` pas des clés d'app ; `500` coffre |
 | GET | `/api/integrations/tahoma-token` | libre | aucune | `{instances:[{instance, configured}]}` (jamais le jeton) | aucune |
 | PUT | `/api/integrations/tahoma-token` | **humain** | `{token, instance?}` (le jeton de l'appli TaHoma) | `{stored, instance}` ; le pilote, qui attend, le prend en moins de 5 s | `403` ; `404` pas de pilote tahoma ; `422` pas un jeton ; `500` coffre |
+| GET | `/api/matter` | libre ; le code d'association n'est donné qu'à un **humain** | aucune | `{available, enabled, running, paired, pairing, code?, problem?, devices:[{id, name, room, kind:"light"\|"plug"\|"shutter", exposed, refused?:"protected_room"}]}` ([assistants vocaux](assistants-vocaux.md)) | `404` pas de pont (démo) |
+| PUT | `/api/matter` | **humain** | `{enabled?, devices?:[id…]}` : absent = inchangé | l'état, comme GET | `403` ; `409` pas de coffre ; `422` appareil non proposé ou en pièce protégée |
+| POST | `/api/matter/pair` | **humain** | aucune | `202` ; un assistant peut être associé pendant quinze minutes | `403` ; `404` |
+| POST | `/api/matter/forget` | **humain** | aucune | l'état ; tous les assistants sont oubliés, le code change | `403` ; `404` ; `409` |
+| GET | `/api/scenes` | libre | aucune | `{scenes:[{id, name, icon?, cycle, lights:[{id, off?, color?, white?, brightness?, effect?}]}], rhythm?:{lights, curve}}` ([scènes](scenes.md)) | `404` fichier illisible |
+| POST | `/api/scenes` | **humain** | `{name, icon?, lights:[id…]}` : ces lumières, telles qu'elles sont | toutes les scènes | `403` ; `422` pas une lumière, pièce protégée, nom ou lumières manquants |
+| PUT | `/api/scenes/{id}` | **humain** | `{name?, icon?, lights?}` | toutes les scènes | `403` ; `404` ; `422` |
+| DELETE | `/api/scenes/{id}` | **humain** | aucune | toutes les scènes | `403` ; `404` |
+| PUT | `/api/rhythm` | **humain** | `{lights:[id…]}` : celles qui suivent la journée ; vide = plus de rythme | toutes les scènes | `403` ; `422` |
 | GET | `/api/ambiances` | libre | aucune | `[{id, name, icon, colors:["#rrggbb"], white (K), brightness (%), effect?}]` (`crates/moli-ambiance`) | aucune |
 | POST | `/api/ambiance` | libre ; chaque ordre passe par la garde comme `/api/command` | `{lights:[id…] (1 → 32, un groupe vaut ses membres), ambiance? \| color? ("#rrggbb") \| white? (1500 → 10000 K), actor?}` | `{done:[id], held:[{device, point, approval, reason}], failed:[{device, error}], skipped:[id]}` | `400` ; `404` ambiance inconnue |
 | POST | `/api/command` | libre ; origine via `x-moli-origin` (§ 1.3) | `{point, value, actor?}` | `200 {ok:true}` ; **`202 {ok:false, pending:<id>, reason}`** si retenu | `404` point inconnu ; `403` point en lecture seule ; `422` valeur invalide ; `503` pilote indisponible / file pleine ; `504` pas de réponse en 5 s ; `502` erreur du pilote |

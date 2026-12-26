@@ -676,5 +676,11 @@
   "pilotes.ecowitt.point.soil_moisture": "Humidité du sol",
   "pilotes.ecowitt.point.leaf_wetness": "Humectation des feuilles",
   "pilotes.ecowitt.point.leak": "Fuite d'eau",
-  "pilotes.ecowitt.point.battery": "Pile"
+  "pilotes.ecowitt.point.battery": "Pile",
+  "pilotes.scenes.nom": "Scènes",
+  "pilotes.scenes.scene": "Scène",
+  "pilotes.scenes.ordre": "Changer de scène",
+  "pilotes.scenes.rythme": "Rythme de la journée",
+  "pilotes.scenes.inconnue": "scène inconnue",
+  "pilotes.scenes.ordre_inconnu": "ordre inconnu pour les scènes"
 }

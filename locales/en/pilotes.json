@@ -676,5 +676,11 @@
   "pilotes.ecowitt.point.soil_moisture": "Soil moisture",
   "pilotes.ecowitt.point.leaf_wetness": "Leaf wetness",
   "pilotes.ecowitt.point.leak": "Water leak",
-  "pilotes.ecowitt.point.battery": "Battery"
+  "pilotes.ecowitt.point.battery": "Battery",
+  "pilotes.scenes.nom": "Scenes",
+  "pilotes.scenes.scene": "Scene",
+  "pilotes.scenes.ordre": "Change scene",
+  "pilotes.scenes.rythme": "Rhythm of the day",
+  "pilotes.scenes.inconnue": "unknown scene",
+  "pilotes.scenes.ordre_inconnu": "unknown order for the scenes"
 }

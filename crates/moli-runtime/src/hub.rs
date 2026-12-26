@@ -1442,7 +1442,9 @@ impl Hub {
         self.0.secrets.is_some()
     }
 
-    pub(crate) fn durable_secrets(&self, instance: &InstanceId) -> Option<secrets::DurableSecrets> {
+    /// A section of the vault for a part of Moli that is no driver.
+    #[must_use]
+    pub fn durable_secrets(&self, instance: &InstanceId) -> Option<secrets::DurableSecrets> {
         Some(secrets::DurableSecrets::new(
             self.0.secrets.as_ref()?.clone(),
             instance.to_string(),

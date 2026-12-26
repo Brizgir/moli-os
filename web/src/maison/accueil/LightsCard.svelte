@@ -5,6 +5,7 @@
   import Icon from '../ui/Icon.svelte';
   import LightTile from '../ui/LightTile.svelte';
   import AmbiancePicker from '../ui/AmbiancePicker.svelte';
+  import ScenePicker from '../ui/ScenePicker.svelte';
 
   /** The favourite lights (or one tile per room with lights) and, under
    *  them, the ambiances room by room. `tiles`: the ones to show, in that
@@ -59,6 +60,7 @@
         <AmbiancePicker lights={mood.lamps} label={mood.name} />
       </div>
     {/if}
+    {#if ambiance}<ScenePicker />{/if}
   </section>
 {/if}
 

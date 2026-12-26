@@ -32,6 +32,8 @@ moli-igd = { path = "crates/moli-igd" }
 moli-orange = { path = "crates/moli-orange" }
 moli-ipp = { path = "crates/moli-ipp" }
 moli-assistant = { path = "crates/moli-assistant" }
+moli-scenes = { path = "crates/moli-scenes" }
+moli-matter = { path = "crates/moli-matter" }
 moli-automation = { path = "crates/moli-automation" }
 moli-helpers = { path = "crates/moli-helpers" }
 moli-lights = { path = "crates/moli-lights" }

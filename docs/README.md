@@ -60,6 +60,8 @@ que la voix marche depuis le téléphone ([installation.md](components/installat
 | [profils.md](components/profils.md) | moteur de profils déclaratifs, format TOML, ajouter un appareil sans code |
 | [historique-energie.md](components/historique-energie.md) | historique SQLite, SQL pour agents, énergie (kWh, €, Tempo), import HA |
 | [automatismes.md](components/automatismes.md) | modèle de graphe, validation humaine, moteur, éditeur, import HA |
+| [scenes.md](components/scenes.md) | scènes enregistrées depuis le tableau de bord, rythme de la journée |
+| [assistants-vocaux.md](components/assistants-vocaux.md) | le pont Matter : Alexa commande par leur nom les appareils confiés |
 | [moli.md](components/moli.md) | l'assistant : conversation, outils, garde, création d'automatismes, filtres |
 | [api.md](components/api.md) | REST, SSE, MCP, CLI, sécurité des routes |
 | [revues/](revues/) | revues de sécurité avant déploiement (constats, gravité, corrections) |

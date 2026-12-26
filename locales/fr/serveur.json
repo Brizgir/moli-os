@@ -20,7 +20,6 @@
   "serveur.telephone.jeton_refuse": "téléphone inconnu ou jeton refusé : réappairer l'appli",
   "serveur.telephone.notice_titre": "Nouveau téléphone",
   "serveur.telephone.notice_appaire": "Un téléphone ({id}) vient d'être appairé depuis {by} : il recevra les notifications de la maison. Nom donné : {name}",
-
   "serveur.plan.fichier_illisible": "plan.json : {error}",
   "serveur.plan.humain_arrange": "seule une personne (code) arrange le plan",
   "serveur.plan.humain_ajoute": "seule une personne (code) ajoute un plan",
@@ -204,5 +203,15 @@
   "serveur.tableau.type_inconnu": "carte inconnue : {kind}",
   "serveur.tableau.taille_inconnue": "taille inconnue : {size} (s, m ou l)",
   "serveur.tableau.titre_trop_long": "{max} caractères au plus pour un titre",
-  "serveur.tableau.options_trop_lourdes": "{max} caractères au plus pour les réglages d'une carte"
+  "serveur.tableau.options_trop_lourdes": "{max} caractères au plus pour les réglages d'une carte",
+  "serveur.matter.absent": "pas de pont vers les assistants vocaux ici",
+  "serveur.matter.humain": "seule une personne, avec son code, choisit ce qu'un assistant vocal commande",
+  "serveur.matter.sans_coffre": "pas de coffre chiffré : les clés de l'assistant ne peuvent pas être gardées",
+  "serveur.matter.pas_propose": "{appareil} n'est ni une lampe, ni une prise, ni un volet que Moli peut confier",
+  "serveur.matter.protege": "{appareil} est dans une pièce protégée : un assistant vocal ne la commande pas",
+  "serveur.scenes.absentes": "les scènes ne sont pas disponibles ici",
+  "serveur.scenes.inconnue": "cette scène n'existe plus",
+  "serveur.scenes.humain": "seule une personne peut changer les scènes",
+  "serveur.scenes.pas_une_lumiere": "{appareil} n'est pas une lumière que Moli sait allumer",
+  "serveur.scenes.protegee": "{appareil} est dans une pièce protégée : une scène ne la commande pas"
 }

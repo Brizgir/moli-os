@@ -20,7 +20,6 @@
   "serveur.telephone.jeton_refuse": "unknown phone or token refused: pair the app again",
   "serveur.telephone.notice_titre": "New phone",
   "serveur.telephone.notice_appaire": "A phone ({id}) has just been paired from {by}: it will receive the house’s notifications. Name given: {name}",
-
   "serveur.plan.fichier_illisible": "plan.json: {error}",
   "serveur.plan.humain_arrange": "only a person (with the code) can rearrange the plan",
   "serveur.plan.humain_ajoute": "only a person (with the code) can add a plan",
@@ -204,5 +203,15 @@
   "serveur.tableau.type_inconnu": "unknown card: {kind}",
   "serveur.tableau.taille_inconnue": "unknown size: {size} (s, m or l)",
   "serveur.tableau.titre_trop_long": "{max} characters at most for a title",
-  "serveur.tableau.options_trop_lourdes": "{max} characters at most for a card's settings"
+  "serveur.tableau.options_trop_lourdes": "{max} characters at most for a card's settings",
+  "serveur.matter.absent": "no bridge to voice assistants here",
+  "serveur.matter.humain": "only a person, with their code, chooses what a voice assistant commands",
+  "serveur.matter.sans_coffre": "no encrypted store: the assistant's keys cannot be kept",
+  "serveur.matter.pas_propose": "{appareil} is not a lamp, a plug or a shutter Moli can hand over",
+  "serveur.matter.protege": "{appareil} is in a protected room: a voice assistant does not command it",
+  "serveur.scenes.absentes": "scenes are not available here",
+  "serveur.scenes.inconnue": "this scene no longer exists",
+  "serveur.scenes.humain": "only a person can change the scenes",
+  "serveur.scenes.pas_une_lumiere": "{appareil} is not a light Moli can switch on",
+  "serveur.scenes.protegee": "{appareil} is in a protected room: a scene does not command it"
 }

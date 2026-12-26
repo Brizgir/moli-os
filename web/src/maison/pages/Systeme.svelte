@@ -6,6 +6,7 @@
   import AssistantSettings from '../ui/AssistantSettings.svelte';
   import AssistantExchanges from '../ui/AssistantExchanges.svelte';
   import AlexaAccount from '../ui/AlexaAccount.svelte';
+  import MatterBridge from '../ui/MatterBridge.svelte';
   import NetatmoAccount from '../ui/NetatmoAccount.svelte';
   import RingAccount from '../ui/RingAccount.svelte';
   import TvPairing from '../ui/TvPairing.svelte';
@@ -206,6 +207,7 @@
   <AssistantExchanges />
 
   <AlexaAccount />
+  <MatterBridge />
 
   <NetatmoAccount />
   <RingAccount />

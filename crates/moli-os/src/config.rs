@@ -350,6 +350,7 @@ impl Config {
                 moli_energy::points::INSTANCE,
                 moli_automation::sky::INSTANCE,
                 moli_lights::INSTANCE,
+                moli_scenes::INSTANCE,
                 moli_api::PEOPLE_INSTANCE,
             ]
             .contains(&driver.id.as_str())

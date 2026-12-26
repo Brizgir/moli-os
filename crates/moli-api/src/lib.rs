@@ -30,6 +30,7 @@ mod home;
 mod integrations;
 mod limit;
 mod machines;
+mod matter;
 mod mcp;
 mod people;
 mod people_api;
@@ -39,6 +40,7 @@ pub use whereabouts::INSTANCE as PEOPLE_INSTANCE;
 mod phones;
 mod plan;
 mod rest;
+mod scenes;
 mod service;
 mod session;
 pub mod settings;
@@ -139,6 +141,10 @@ pub struct Options {
     /// The HTTPS listener's certificate (`[server.tls]`), when Moli serves
     /// HTTPS itself: its names are hosts too, its state is shown.
     pub tls: Option<Tls>,
+    /// Moli as a Matter bridge, for the home's voice assistants.
+    pub matter: Option<moli_matter::Bridge>,
+    /// The house's scenes, shared with their driver.
+    pub scenes: Option<moli_scenes::Book>,
 }
 
 /// Builds the complete HTTP application. Live streams end when `shutdown`
@@ -186,6 +192,8 @@ fn house_routes(humans: &Arc<session::Sessions>, options: &Options) -> Router<Hu
         .map(|dir| dir.join("infra.json"));
     Router::new()
         .merge(weather::routes(options.weather.clone()))
+        .merge(matter::routes(options.matter.clone()))
+        .merge(scenes::routes(options.scenes.clone()))
         .route("/api/infra", get(rest::infra))
         .route("/api/discover", get(rest::discover))
         .layer(Extension(rest::InfraFile(infra)))
