@@ -3,6 +3,7 @@
   import Icon from '../ui/Icon.svelte';
   import TuyaCloudKeys from '../ui/TuyaCloudKeys.svelte';
   import TahomaToken from '../ui/TahomaToken.svelte';
+  import TelegramSetup from '../ui/TelegramSetup.svelte';
   import AssistantSettings from '../ui/AssistantSettings.svelte';
   import AssistantExchanges from '../ui/AssistantExchanges.svelte';
   import AlexaAccount from '../ui/AlexaAccount.svelte';
@@ -218,6 +219,7 @@
 
   <TuyaCloudKeys />
   <TahomaToken />
+  <TelegramSetup />
 
   <!-- Only where a host script measures Moli against a Home Assistant. -->
   {#if sys && last?.ha}

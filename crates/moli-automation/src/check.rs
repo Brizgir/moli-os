@@ -181,6 +181,32 @@ impl Ctx<'_> {
         });
     }
 
+    /// The camera whose image a message carries: a device that gives images.
+    /// Its image leaves the house with the message: never a protected room's,
+    /// whoever approves.
+    fn camera(&mut self, id: &str) {
+        let device = DeviceId::from(id);
+        let Some(view) = self.hub.device(&device) else {
+            self.push(
+                Level::Error,
+                tr!("moteur.verif.appareil_introuvable", appareil = id),
+            );
+            return;
+        };
+        let camera = name(&view.device, &view.label);
+        if !view.camera {
+            self.push(
+                Level::Error,
+                tr!("moteur.verif.pas_camera", appareil = camera),
+            );
+        } else if let Some(room) = self.hub.protected_room(&device) {
+            self.push(
+                Level::Error,
+                tr!("moteur.verif.image_protegee", camera = camera, piece = room),
+            );
+        }
+    }
+
     /// The point's description, or a problem said once.
     fn need(&mut self, point: &str, writable: bool) -> Option<PointSpec> {
         let Some((device, key)) = PointId::from(point).split().map(|(d, k)| (d, k.to_owned()))
@@ -352,8 +378,14 @@ fn check_node(
             }
         }
         Step::Notify {
-            message, channels, ..
+            message,
+            channels,
+            image,
+            ..
         } => {
+            if let Some(camera) = image {
+                c.camera(camera);
+            }
             if message.trim().is_empty() {
                 c.push(Level::Error, tr!("moteur.verif.message_vide"));
             }
@@ -440,6 +472,12 @@ fn reachable(graph: &Graph) -> HashSet<&str> {
 }
 
 // ---- the sentence ------------------------------------------------------------
+
+/// A camera as a person calls it (its label, else its native name, else its id).
+fn camera_name(hub: &Hub, id: &str) -> String {
+    hub.device(&DeviceId::from(id))
+        .map_or_else(|| id.to_owned(), |v| name(&v.device, &v.label))
+}
 
 fn name(device: &Device, label: &Label) -> String {
     label
@@ -850,7 +888,10 @@ fn action_words(step: &Step, hub: &Hub) -> String {
             duree = duration(*timeout_s)
         ),
         Step::Notify {
-            message, channels, ..
+            message,
+            channels,
+            image,
+            ..
         } => {
             let mut places = Vec::new();
             if channels.contains(&Channel::Maison) {
@@ -876,11 +917,20 @@ fn action_words(step: &Step, hub: &Hub) -> String {
             } else {
                 ""
             };
-            tr!(
+            let said = tr!(
                 "moteur.action.prevenir",
                 lieux = to,
                 message = format!("{short}{more}")
-            )
+            );
+            match image {
+                // Who approves sees that an image leaves the house.
+                Some(camera) => tr!(
+                    "moteur.action.avec_image",
+                    action = said,
+                    camera = camera_name(hub, camera)
+                ),
+                None => said,
+            }
         }
         Step::Write { .. } => tr!("moteur.action.ecrire"),
         _ => String::new(),

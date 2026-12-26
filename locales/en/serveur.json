@@ -213,5 +213,12 @@
   "serveur.scenes.inconnue": "this scene no longer exists",
   "serveur.scenes.humain": "only a person can change the scenes",
   "serveur.scenes.pas_une_lumiere": "{appareil} is not a light Moli can switch on",
-  "serveur.scenes.protegee": "{appareil} is in a protected room: a scene does not command it"
+  "serveur.scenes.protegee": "{appareil} is in a protected room: a scene does not command it",
+
+  "serveur.telegram.absent": "Telegram is set up in this house's configuration file.",
+  "serveur.telegram.humain": "The Telegram bot is set up by a person: the house code is asked for.",
+  "serveur.telegram.sans_coffre": "No encrypted store here: the token cannot be kept.",
+  "serveur.telegram.jeton_invalide": "this is not a bot token: it looks like 123456:ABC… (@BotFather gives it)",
+  "serveur.telegram.pas_de_bot": "the bot does not answer yet, try again in a moment",
+  "serveur.telegram.complet": "ten conversations at most"
 }

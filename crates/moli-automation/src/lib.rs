@@ -455,11 +455,7 @@ impl Automations {
         }
         self.persist().await?;
         self.changed(&saved.id);
-        let previous = if before.is_some() {
-            previous
-        } else {
-            serde_json::Value::Null
-        };
+        let previous = before.map_or(serde_json::Value::Null, |_| previous);
         self.record_change(&begun, &saved.id, previous, history_view(&saved));
         let change = if before.is_some() {
             AutomationChange::Updated
@@ -891,10 +887,24 @@ pub fn tidy(graph: &mut Graph) -> Result<(), AutomationError> {
     for n in &mut graph.nodes {
         n.id = n.id.chars().take(40).collect();
         match &mut n.step {
-            Step::Notify { title, message, .. } => {
+            Step::Notify {
+                title,
+                message,
+                image,
+                ..
+            } => {
                 cut(message);
                 if let Some(t) = title {
                     cut(t);
+                }
+                // A device id, never a text: an empty one is no image.
+                if image.as_deref().is_some_and(|c| c.trim().is_empty()) {
+                    *image = None;
+                }
+                if let Some(c) = image
+                    && c.chars().count() > 200
+                {
+                    *c = c.chars().take(200).collect();
                 }
             }
             Step::Write { prompt } => cut(prompt),

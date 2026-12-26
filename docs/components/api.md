@@ -405,6 +405,10 @@ Légende « Accès » : **libre** = aucune condition au-delà de la garde `Host`
 | PUT | `/api/scenes/{id}` | **humain** | `{name?, icon?, lights?}` | toutes les scènes | `403` ; `404` ; `422` |
 | DELETE | `/api/scenes/{id}` | **humain** | aucune | toutes les scènes | `403` ; `404` |
 | PUT | `/api/rhythm` | **humain** | `{lights:[id…]}` : celles qui suivent la journée ; vide = plus de rythme | toutes les scènes | `403` ; `422` |
+| GET | `/api/telegram` | libre ; le lien n'est donné qu'à un **humain** | aucune | `{available, token, bot?, chats, problem?, link?}` : jamais le jeton, `chats` = nombre de conversations | `404` réglé par `moli.toml`, ou démo |
+| PUT | `/api/telegram/token` | **humain** | `{token}` | l'état, comme GET ; un autre jeton oublie les conversations | `403` ; `409` pas de coffre ; `422` pas un jeton de bot |
+| POST | `/api/telegram/pair` | **humain** | aucune | l'état, avec `link` : quinze minutes, une fois | `403` ; `409` le bot ne répond pas encore, ou dix conversations |
+| POST | `/api/telegram/forget` | **humain** | aucune | l'état ; le bot et les conversations sont oubliés | `403` ; `409` |
 | GET | `/api/ambiances` | libre | aucune | `[{id, name, icon, colors:["#rrggbb"], white (K), brightness (%), effect?}]` (`crates/moli-ambiance`) | aucune |
 | POST | `/api/ambiance` | libre ; chaque ordre passe par la garde comme `/api/command` | `{lights:[id…] (1 → 32, un groupe vaut ses membres), ambiance? \| color? ("#rrggbb") \| white? (1500 → 10000 K), actor?}` | `{done:[id], held:[{device, point, approval, reason}], failed:[{device, error}], skipped:[id]}` | `400` ; `404` ambiance inconnue |
 | POST | `/api/command` | libre ; origine via `x-moli-origin` (§ 1.3) | `{point, value, actor?}` | `200 {ok:true}` ; **`202 {ok:false, pending:<id>, reason}`** si retenu | `404` point inconnu ; `403` point en lecture seule ; `422` valeur invalide ; `503` pilote indisponible / file pleine ; `504` pas de réponse en 5 s ; `502` erreur du pilote |
@@ -605,7 +609,8 @@ Nœuds du graphe (`type` + paramètres, `x`/`y` pour le canevas) : déclencheurs
 `rise|set`, `offset_min`, `days`), `every` (`minutes`), `on_start`, `manual` ; logique
 `if` (`rules`, `all`, ports `yes`/`no`) ; actions `set` (`point`, `value`), `toggle`
 (`point`), `wait` (`seconds`), `wait_for` (`rule`, `timeout_s`, ports `ok`/`timeout`),
-`notify` (`title?`, `message`, `channels` `maison|telegram`), `write` (`prompt`). Règles :
+`notify` (`title?`, `message`, `channels` `maison|voix|telephone|telegram`,
+`image?` : id d'une caméra), `write` (`prompt`). Règles :
 `{kind:"state", point, op:"eq|ne|gt|ge|lt|le", value}`, `{kind:"time", after?, before?,
 days}`, `{kind:"sun", is:"day|night"}`. Liens : `{from, port (défaut "out"), to}`.
 

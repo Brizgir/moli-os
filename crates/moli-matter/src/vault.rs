@@ -64,7 +64,7 @@ impl Identity {
 
 /// The codes Matter forbids: one digit repeated, and the two sequences.
 const fn guessable(n: u32) -> bool {
-    n % 11_111_111 == 0 || n == 12_345_678 || n == 87_654_321
+    n.is_multiple_of(11_111_111) || n == 12_345_678 || n == 87_654_321
 }
 
 /// Every pairing is forgotten, and the code that made them.

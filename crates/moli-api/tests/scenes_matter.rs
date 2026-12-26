@@ -1,5 +1,6 @@
-//! Scenes and the bridge to voice assistants, through the API: anyone of
-//! the house plays a scene; only a person makes one, or lets an assistant in.
+//! Scenes, the bridge to voice assistants and Telegram, through the API:
+//! anyone of the house plays a scene; only a person makes one, lets an
+//! assistant in, or gives a bot its token.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -126,6 +127,12 @@ impl House {
             ui_pin: Some(moli_api::UiPin::new(PIN)),
             scenes: Some(book),
             matter: Some(moli_matter::Bridge::open(&hub, &dir, CancellationToken::new()).unwrap()),
+            // Cancelled: its driver never calls Telegram.
+            telegram: Some(moli_telegram::Setup::open(&hub, {
+                let stopped = CancellationToken::new();
+                stopped.cancel();
+                stopped
+            })),
             ..moli_api::Options::default()
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -336,4 +343,49 @@ async fn only_a_person_lets_an_assistant_in() {
     let (_, seen) = house.ask(UI, "GET", "/api/matter", json!(null)).await;
     assert_eq!(seen["enabled"], false);
     assert!(seen["code"].is_null(), "{seen}");
+}
+
+#[tokio::test]
+async fn only_a_person_gives_the_bot_its_token() {
+    let house = House::open("telegram").await;
+    let token = "123456:abcdefghijabcdefghijabcdefghijabcde";
+    let (status, seen) = house.ask(UI, "GET", "/api/telegram", json!(null)).await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        (&seen["available"], &seen["token"]),
+        (&json!(true), &json!(false))
+    );
+    for (method, path) in [
+        ("PUT", "/api/telegram/token"),
+        ("POST", "/api/telegram/pair"),
+        ("POST", "/api/telegram/forget"),
+    ] {
+        let (status, _) = house.ask(UI, method, path, json!({ "token": token })).await;
+        assert_eq!(status, 403, "{path}");
+    }
+    let put = async |given: &str| {
+        house
+            .ask(
+                &house.person,
+                "PUT",
+                "/api/telegram/token",
+                json!({ "token": given }),
+            )
+            .await
+    };
+    assert_eq!(put("bonjour").await.0, 422);
+    let (status, body) = put(token).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["token"], true);
+    assert!(!body.to_string().contains("abcdefghij"), "never sent back");
+    // No bot has answered: no link to give.
+    let (status, _) = house
+        .ask(&house.person, "POST", "/api/telegram/pair", json!(null))
+        .await;
+    assert_eq!(status, 409);
+    let (status, body) = house
+        .ask(&house.person, "POST", "/api/telegram/forget", json!(null))
+        .await;
+    assert_eq!(status, 200);
+    assert_eq!(body["token"], false);
 }

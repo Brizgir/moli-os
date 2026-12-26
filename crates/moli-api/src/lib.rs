@@ -46,6 +46,7 @@ mod session;
 pub mod settings;
 mod sse;
 mod system;
+mod telegram;
 pub mod tls;
 mod weather;
 
@@ -145,6 +146,8 @@ pub struct Options {
     pub matter: Option<moli_matter::Bridge>,
     /// The house's scenes, shared with their driver.
     pub scenes: Option<moli_scenes::Book>,
+    /// Telegram set up from the dashboard; none when `moli.toml` does it.
+    pub telegram: Option<moli_telegram::Setup>,
 }
 
 /// Builds the complete HTTP application. Live streams end when `shutdown`
@@ -194,6 +197,7 @@ fn house_routes(humans: &Arc<session::Sessions>, options: &Options) -> Router<Hu
         .merge(weather::routes(options.weather.clone()))
         .merge(matter::routes(options.matter.clone()))
         .merge(scenes::routes(options.scenes.clone()))
+        .merge(telegram::routes(options.telegram.clone()))
         .route("/api/infra", get(rest::infra))
         .route("/api/discover", get(rest::discover))
         .layer(Extension(rest::InfraFile(infra)))

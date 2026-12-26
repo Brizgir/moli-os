@@ -133,6 +133,9 @@ struct Prepared {
     device: Arc<Device>,
     key: Arc<str>,
     value: Value,
+    /// An image the order carries to its driver (a camera's, for a message):
+    /// beside the value, never in it, so never journaled.
+    attachment: Option<Arc<crate::media::Image>>,
     commands: mpsc::Sender<CommandRequest>,
 }
 
@@ -492,6 +495,34 @@ impl Hub {
         origin: Origin,
         actor: Option<String>,
     ) -> Result<(), CommandError> {
+        self.command_carrying(point, value, origin, actor, None)
+            .await
+    }
+
+    /// [`Hub::command`] with an image beside the value, for the driver that
+    /// sends it on (a message with a camera's image). The order is judged and
+    /// journaled as any other; the image is never journaled, and an order
+    /// held for a human does not keep it (it leaves without, once approved).
+    pub async fn command_with_image(
+        &self,
+        point: &PointId,
+        value: Value,
+        origin: Origin,
+        actor: Option<String>,
+        image: Arc<crate::media::Image>,
+    ) -> Result<(), CommandError> {
+        self.command_carrying(point, value, origin, actor, Some(image))
+            .await
+    }
+
+    async fn command_carrying(
+        &self,
+        point: &PointId,
+        value: Value,
+        origin: Origin,
+        actor: Option<String>,
+        attachment: Option<Arc<crate::media::Image>>,
+    ) -> Result<(), CommandError> {
         let started = Instant::now();
         // Absurd inputs are refused before anything, and journaled without
         // their bulk (the journal is not a place to store what an agent sent).
@@ -519,8 +550,11 @@ impl Hub {
             Err(e) => Err(e),
             Ok(_) if secret && origin != Origin::Ui => Err(CommandError::HumanOnly),
             Ok(prepared) if secret => self.send(prepared).await,
-            Ok(prepared) => match self.verdict(point, origin) {
-                Verdict::Allow => self.send(prepared).await,
+            Ok(mut prepared) => match self.verdict(point, origin) {
+                Verdict::Allow => {
+                    prepared.attachment = attachment;
+                    self.send(prepared).await
+                }
                 Verdict::Approval(reason) => {
                     let id = self.hold(point, &value, origin, actor.clone(), &reason);
                     Err(CommandError::NeedsApproval { id, reason })
@@ -1342,6 +1376,7 @@ impl Hub {
             device,
             key,
             value,
+            attachment: None,
             commands,
         })
     }
@@ -1353,6 +1388,7 @@ impl Hub {
             device,
             key,
             value,
+            attachment,
             commands,
         } = prepared;
         let (reply, answer) = oneshot::channel();
@@ -1362,6 +1398,7 @@ impl Hub {
                 device,
                 key,
                 value,
+                attachment,
                 deadline: Instant::now() + self.0.opts.command_timeout,
                 reply,
             })
@@ -1455,11 +1492,8 @@ impl Hub {
         self.0.secrets_problem.as_deref()
     }
 
-    pub(crate) async fn forget_secret(
-        &self,
-        instance: &InstanceId,
-        name: &str,
-    ) -> std::io::Result<bool> {
+    /// Deletes a secret filed for `instance`.
+    pub async fn forget_secret(&self, instance: &InstanceId, name: &str) -> std::io::Result<bool> {
         match &self.0.secrets {
             Some(store) => store.remove(&format!("{instance}/{name}")).await,
             None => Ok(false),

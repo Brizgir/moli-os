@@ -38,6 +38,9 @@ pub struct CommandRequest {
     pub key: Arc<str>,
     /// Canonical value, already validated against the point spec.
     pub value: Value,
+    /// An image beside the value ([`crate::Hub::command_with_image`]): a
+    /// driver that sends messages may join it; any other ignores it.
+    pub attachment: Option<Arc<crate::media::Image>>,
     /// When the hub stopped waiting: an order past it must never run (a
     /// lamp switched on hours after « failed » is worse than a refusal).
     pub deadline: Instant,

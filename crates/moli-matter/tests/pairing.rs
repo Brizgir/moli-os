@@ -200,8 +200,8 @@ async fn pair<C: Crypto>(
             .map(|f| f.fab_idx())
     })?;
 
-    let mut room = [0u8; MAX_CERT_TLV_LEN];
-    let mut assistant = Commissioner::new(matter, crypto, fabric, &mut nodes, &mut room);
+    let mut paper = [0u8; MAX_CERT_TLV_LEN];
+    let mut assistant = Commissioner::new(matter, crypto, fabric, &mut nodes, &mut paper);
     let options = CommissionOptions {
         allow_test_attestation: true,
         ..CommissionOptions::default()

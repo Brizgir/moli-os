@@ -226,7 +226,8 @@ export function nodeText(node) {
       return t('automatismes.texte.attendre_max', { regle: ruleText(node.rule ?? {}), duree: duration(node.timeout_s) });
     case 'notify': {
       const where = (node.channels ?? []).map((c) => t(`automatismes.texte.canal.${SPOKEN_CHANNELS.includes(c) ? c : 'maison'}`)).join(' + ');
-      return t('automatismes.texte.notifier', { canaux: where, message: node.message || '…' });
+      const said = t('automatismes.texte.notifier', { canaux: where, message: node.message || '…' });
+      return node.image ? t('automatismes.texte.avec_image', { texte: said, camera: nameOf(node.image) }) : said;
     }
     case 'write':
       return node.prompt || '…';

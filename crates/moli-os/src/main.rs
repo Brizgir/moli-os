@@ -300,16 +300,20 @@ fn demo_fresh(config: &Config) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn serve(config: Config, boot: Instant) -> anyhow::Result<()> {
-    // Before anything opens the data directory.
-    demo_fresh(&config)?;
-    // The house's language: the one chosen at the installation, else the
-    // configuration's.
+/// The house's language: the one chosen at the installation, else the
+/// configuration's.
+fn speak(config: &Config) {
     let language = moli_api::settings::language(&config.server.data_dir)
         .unwrap_or_else(|| config.server.language.clone());
     if !moli_i18n::set_language(&language) {
         tracing::warn!(%language, "unknown language: Moli speaks {}", moli_i18n::FALLBACK);
     }
+}
+
+async fn serve(config: Config, boot: Instant) -> anyhow::Result<()> {
+    // Before anything opens the data directory.
+    demo_fresh(&config)?;
+    speak(&config);
     // The master key comes from the environment (a secrets manager), or a
     // new house's key file.
     let secrets = master_key(&config.server.data_dir, true)?
@@ -392,6 +396,7 @@ async fn serve(config: Config, boot: Instant) -> anyhow::Result<()> {
         tls: tls.clone(),
         matter: start_matter(&config, &hub, &cancel),
         scenes,
+        telegram: start_telegram(&config, &hub, &cancel),
     };
     let watching = tls.map(|tls| tls.watch(cancel.clone()));
     let app = moli_api::router(hub.clone(), cancel.clone(), &surfaces);
@@ -428,7 +433,8 @@ fn start_scenes(
         .inspect_err(|e| tracing::error!(error = %format!("{e:#}"), "scenes: none"))
         .ok()?;
     // The rhythm follows the house's clock; an unknown zone falls back to UTC.
-    let zone = jiff::tz::TimeZone::get(&config.zone.name).unwrap_or(jiff::tz::TimeZone::UTC);
+    let zone =
+        jiff::tz::TimeZone::get(&config.automations.timezone).unwrap_or(jiff::tz::TimeZone::UTC);
     tasks.push(spawn_driver(
         hub,
         InstanceId::from(moli_scenes::INSTANCE),
@@ -436,6 +442,20 @@ fn start_scenes(
         cancel.clone(),
     ));
     Some(book)
+}
+
+/// Telegram as a person sets it up from the dashboard. A house whose
+/// `moli.toml` already does it keeps its own.
+fn start_telegram(
+    config: &Config,
+    hub: &Hub,
+    cancel: &CancellationToken,
+) -> Option<moli_telegram::Setup> {
+    let taken = config
+        .drivers
+        .iter()
+        .any(|d| d.kind == "telegram" || d.id == moli_telegram::INSTANCE);
+    (!config.server.demo && !taken).then(|| moli_telegram::Setup::open(hub, cancel.clone()))
 }
 
 /// The bridge to the home's voice assistants: off until a person turns it on.

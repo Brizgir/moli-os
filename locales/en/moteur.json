@@ -12,6 +12,7 @@
   "moteur.verif.declencheur_inutile": "This trigger leads nowhere.",
   "moteur.verif.choisir_valeur": "Choose a device and a value.",
   "moteur.verif.appareil_introuvable": "Device not found ({appareil}).",
+  "moteur.verif.pas_camera": "{appareil} gives no image: it cannot go with the message.",
   "moteur.verif.valeur_absente": "“{appareil}” has no “{valeur}” value.",
   "moteur.verif.lecture_seule": "“{nom}” cannot be controlled, it can only be read.",
   "moteur.verif.comparaison_nombres": "Greater than / less than: only for numbers.",
@@ -148,6 +149,7 @@
   "moteur.action.attendre": "wait {duree}",
   "moteur.action.attendre_que": "wait until {regle} (at most {duree})",
   "moteur.action.prevenir": "notify {lieux}: “{message}”",
+  "moteur.action.avec_image": "{action}, with the image of {camera}",
   "moteur.action.ecrire": "have Moli write a message",
 
   "moteur.lieu.maison": "the house",
@@ -169,6 +171,8 @@
   "moteur.canal.annonce": "announcement",
   "moteur.canal.telephone": "phone",
   "moteur.canal.echec": "{canal} ({point}): {erreur}",
+  "moteur.canal.sans_image": "without the image of {camera} ({erreur})",
+  "moteur.canal.image_trop_lente": "it did not come in time",
 
   "moteur.pourquoi.essai": "Dry run",
   "moteur.pourquoi.main": "Started manually",
@@ -190,9 +194,10 @@
   "moteur.notice.boucle": "“{nom}” kept starting in a loop, so I stopped it. Check it in Automations.",
 
   "moteur.refus.nom_note": "Only a person (house code) can rename an approved automation or change its note.",
-
   "moteur.proposition.deja_actif": "This automation is already running.",
   "moteur.proposition.deja_coupe": "This automation is already switched off.",
   "moteur.proposition.a_corriger": "This automation has problems to fix before it can run.",
-  "moteur.proposition.pas_valide": "This automation is not on: it has to be approved first."
+  "moteur.proposition.pas_valide": "This automation is not on: it has to be approved first.",
+  "moteur.verif.image_protegee": "{camera} is in “{piece}”, protected: its image never leaves the house.",
+  "moteur.canal.image_protegee": "camera in “{piece}”, protected"
 }

@@ -8,6 +8,7 @@
 pub mod lan;
 mod legacy;
 pub mod mdns;
+pub mod multipart;
 pub mod proto;
 pub mod upnp;
 pub mod wol;

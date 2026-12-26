@@ -1978,6 +1978,7 @@ dependencies = [
  "moli-phones",
  "moli-runtime",
  "moli-scenes",
+ "moli-telegram",
  "moli-weather",
  "ring",
  "rmcp",
@@ -2312,7 +2313,6 @@ dependencies = [
  "async-io",
  "embassy-time-queue-utils",
  "futures-lite",
- "log",
  "moli-core",
  "moli-runtime",
  "rand 0.10.3",
@@ -2663,6 +2663,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 

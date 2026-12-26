@@ -213,5 +213,12 @@
   "serveur.scenes.inconnue": "cette scène n'existe plus",
   "serveur.scenes.humain": "seule une personne peut changer les scènes",
   "serveur.scenes.pas_une_lumiere": "{appareil} n'est pas une lumière que Moli sait allumer",
-  "serveur.scenes.protegee": "{appareil} est dans une pièce protégée : une scène ne la commande pas"
+  "serveur.scenes.protegee": "{appareil} est dans une pièce protégée : une scène ne la commande pas",
+
+  "serveur.telegram.absent": "Telegram est réglé dans le fichier de configuration de cette maison.",
+  "serveur.telegram.humain": "Le bot Telegram se règle par une personne : le code de la maison est demandé.",
+  "serveur.telegram.sans_coffre": "Pas de coffre chiffré ici : le jeton ne peut pas être gardé.",
+  "serveur.telegram.jeton_invalide": "ce n'est pas un jeton de bot : il ressemble à 123456:ABC… (@BotFather le donne)",
+  "serveur.telegram.pas_de_bot": "le bot ne répond pas encore, réessaie dans un instant",
+  "serveur.telegram.complet": "dix conversations au plus"
 }

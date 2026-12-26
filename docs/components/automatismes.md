@@ -55,7 +55,7 @@ Une automatisation = un **graphe** de nœuds reliés (comme n8n), stocké dans
 | | `toggle` | `point` |
 | | `wait` | `seconds` |
 | | `wait_for` | `rule`, `timeout_s` → `ok` / `timeout` |
-| | `notify` | `title?`, `message`, `channels` (`maison`, `telegram`) |
+| | `notify` | `title?`, `message`, `channels` (`maison`, `voix`, `telephone`, `telegram`), `image?` (id d'une caméra) |
 | | `write` | `prompt` → texte `{{texte}}` pour la suite (IA, jamais de contrôle) |
 
 Messages : `{{<appareil>/<clé>}}` = valeur actuelle (avec unité), `{{texte}}` = dernier texte
@@ -109,6 +109,15 @@ lui fait perdre sa validation, la maison est prévenue (notice dans le dashboard
   point `notify` inscriptible, c'est-à-dire l'appareil du pilote Telegram
   (`integrations/telegram/`), journalisée au nom de l'automatisme ; sans aucun point
   `notify`, le message part dans la maison.
+- Image jointe (`image`) : l'id d'un appareil qui donne des images (une caméra), jamais une
+  adresse libre. Au moment du nœud, si le message part par Telegram, le moteur demande **une**
+  image au hub et l'attend 5 s au plus. Sans elle, le texte part quand même et l'étape le dit
+  (« sans l'image de … »), sans échouer. L'image va au pilote à côté de la commande
+  (`Hub::command_with_image`, champ `attachment` de `CommandRequest`) : même garde, même journal
+  (le texte seul, jamais l'image), rien sur disque.
+- Caméra d'une pièce protégée : son image ne quitte **jamais** la maison. La vérification refuse
+  l'automatisme, et la pièce est relue à l'envoi : une caméra déplacée depuis dans une pièce
+  protégée ne donne plus d'image. Aucun réglage ne lève cette règle.
 - Persistance : `data/automations.json` écrit à part, `fsync`, puis renommé ; version
   précédente en `.bak` ; un fichier abîmé est mis de côté et Moli repart sur le `.bak`.
 

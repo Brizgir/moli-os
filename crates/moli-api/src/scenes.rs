@@ -116,7 +116,7 @@ fn id_for(name: &str, data: &Data) -> String {
     if free(base) {
         return base.to_owned();
     }
-    (2..)
+    (2..=data.scenes.len() + 2)
         .map(|n| format!("{base}-{n}"))
         .find(|id| free(id))
         .unwrap_or_default()
@@ -168,9 +168,12 @@ async fn change(
     if !book.data().scenes.iter().any(|s| s.id == id) {
         return unknown();
     }
-    let lights = match wish.lights.as_deref().map(|l| steps(&hub, l)).transpose() {
-        Ok(lights) => lights,
-        Err(refusal) => return refusal,
+    let lights = match wish.lights.as_deref() {
+        None => None,
+        Some(wanted) => match steps(&hub, wanted) {
+            Ok(lights) => Some(lights),
+            Err(refusal) => return refusal,
+        },
     };
     save(book, move |data| {
         if let Some(scene) = data.scenes.iter_mut().find(|s| s.id == id) {
