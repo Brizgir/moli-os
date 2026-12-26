@@ -156,5 +156,25 @@
   "assistant.auto.proposed": "proposal ready, nothing has changed yet: an adult confirms it on the card (with the code if needed)",
   "assistant.auto.unknown": "no automation is called “{name}”: call `automations` to see which exist",
   "assistant.auto.ambiguous": "several automations could match ({names}): ask which one",
-  "assistant.auto.say_what": "say what to change in request"
+  "assistant.auto.say_what": "say what to change in request",
+
+  "assistant.asks.show": "show|display|let me see|i want to see|i'd like to see|bring up",
+  "assistant.asks.act": "turn|switch|set|open|close|shut|start|stop|pause|play|put|dim|raise|lower|lock|unlock|make|press|change|mute|unmute|skip|run|launch|activate|deactivate|enable|disable|increase|decrease|warm|cool|heat|resume|vacuum|clean|dock|plug|unplug|send|announce|i want|i'd like|louder|quieter|brighter|darker|warmer|cooler|next|previous|lights on|lights off|light on|light off|tell|say in|say on|ambiance",
+  "assistant.asks.act_first": "on|off",
+  "assistant.asks.automate": "when|whenever|if|every|each|as soon as|remind|warn|alert|notify|let me know|schedule|automation|automations|automate|routine|scenario|morning|noon|evening|midnight|night|tonight|tomorrow|hour|hours|minutes|monday|tuesday|wednesday|thursday|friday|saturday|sunday|sunrise|sunset",
+  "assistant.asks.question": "what|which|how|why|where|who|is the|are the|is my|are my|did the|does the|has the|and what|and how|and why",
+  "assistant.asks.compound": "and turn|and switch|and set|and open|and close|and start|and stop|and put|and dim|and play|then",
+  "assistant.asks.yes": "yes|yeah|yep|ok|okay|sure|go ahead|do it|please|that's right|exactly|of course|perfect",
+  "assistant.asks.no": "no|nope|don't|cancel|never mind",
+  "assistant.asks.follow": "and|too|also|as well|same|again|instead|rather",
+  "assistant.asks.admits": "fail|didn't work|did not work|couldn't|could not|can't|cannot|unable|error|not reach|unreachable|no answer|doesn't exist|does not exist|not found|wasn't",
+  "assistant.asks.doubts": "no answer|no confirmation|check|may have|might have|maybe|perhaps|not sure|not confirmed",
+  "assistant.asks.not_asked": "Nothing was done: the words heard do not clearly ask for this action, the transcription may be wrong. If the person asked a question, answer it. Otherwise say in a few words what you heard and ask one short question about what they want, with the exact name of the device (\"Do you want me to turn on the sideboard lamp?\"). Do not act in this turn, do not say it is done.",
+  "assistant.reply.unsure": "I got no answer for {devices}: it may be done, check before trying again.",
+  "assistant.reply.failed": "That didn't work: {devices}.",
+  "assistant.reply.partly_failed": "Done for {done}, but it didn't work for {failed}.",
+  "assistant.reply.done_for": "Done for {devices}.",
+  "assistant.reply.no_such_device": "I couldn't find that device, nothing changed.",
+  "assistant.tools.failed_note": "Failed: nothing changed. Say so plainly, with the reason in simple words.",
+  "assistant.tools.unsure_note": "Order sent, no answer: it may have gone through. Say neither that it is done nor that it failed: say you got no answer and that they should check. Do not try again (a shutter would stop on its way)."
 }

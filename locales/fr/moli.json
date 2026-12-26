@@ -80,6 +80,9 @@
   "moli.action.refuse": "Refusé",
   "moli.action.plus_en_attente": "Plus en attente",
   "moli.action.echec": "Échec",
+  "moli.action.sans_retour": "Sans retour",
+  "moli.action.verifie": "C’est peut-être fait : vérifie avant de recommencer",
+  "moli.voix.repete": "Je n’ai pas compris, tu peux répéter ?",
   "moli.action.rate": "Raté",
 
   "moli.historique.indisponible": "Historique indisponible.",

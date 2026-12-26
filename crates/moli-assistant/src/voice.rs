@@ -72,6 +72,8 @@ const STREAM_MAX: usize = 4 * 1024 * 1024;
 pub struct Heard {
     pub text: String,
     pub engine: &'static str,
+    /// Heard, but not in the household's alphabet: worth saying again.
+    pub unclear: bool,
 }
 
 pub(crate) struct Cloud<'a> {

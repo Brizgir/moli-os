@@ -19,6 +19,7 @@ mod auto;
 mod claude;
 mod door;
 mod exchanges;
+mod heard;
 mod house;
 mod import;
 mod llm;
@@ -422,7 +423,8 @@ pub struct Action {
     pub point: PointId,
     pub device: String,
     pub value: Json,
-    /// `done`, `held` (a human approves request `request`) or `failed`.
+    /// `done`, `held` (a human approves request `request`), `unsure` (sent,
+    /// without an answer: it may have been carried out) or `failed`.
     pub status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request: Option<u64>,
@@ -657,9 +659,25 @@ impl Assistant {
         )
     }
 
+    /// What someone of the household said; nothing when the room was taken
+    /// for speech (another alphabet).
+    pub async fn listen(&self, audio: &[u8], mime: &str) -> Result<Heard, AssistantError> {
+        let mut heard = self.transcribe(audio, mime).await?;
+        if heard::foreign_script(&heard.text) {
+            tracing::info!("not the household's alphabet, heard as nothing");
+            heard.text.clear();
+            heard.unclear = true;
+        }
+        Ok(heard)
+    }
+
     /// Speech to text: the cloud first, the local Whisper (WAV only) when
     /// it fails or is off.
-    pub async fn listen(&self, audio: &[u8], mime: &str) -> Result<Heard, AssistantError> {
+    pub(crate) async fn transcribe(
+        &self,
+        audio: &[u8],
+        mime: &str,
+    ) -> Result<Heard, AssistantError> {
         let c = &self.0.config;
         let local = voice::host_port(&c.local_listen);
         if c.transcribe_model.is_empty() && local.is_none() {
@@ -690,6 +708,7 @@ impl Assistant {
                         return Ok(Heard {
                             text,
                             engine: "cloud",
+                            unclear: false,
                         });
                     }
                     Err(e) => {
@@ -708,6 +727,7 @@ impl Assistant {
                     Heard {
                         text,
                         engine: "local",
+                        unclear: false,
                     }
                 })
                 .map_err(|e| AssistantError::Upstream(e.to_string()));
@@ -1082,6 +1102,8 @@ impl Assistant {
         let offered = self.offered(&brain, turn.spoken);
         let mut run = Run {
             model: brain.model.clone(),
+            spoken: turn.spoken,
+            asked: heard::asked(&turn.messages),
             ..Run::default()
         };
         for step in 0..MAX_STEPS {
@@ -1260,13 +1282,24 @@ impl Assistant {
                 }
             }
         }
-        let text = trim_filler(&once(text), !run.cards.is_empty());
+        let whole = once(text);
+        // Unsure of what was meant, the question is the answer: kept.
+        let text = if run.doubt {
+            whole
+        } else {
+            trim_filler(&whole, !run.cards.is_empty())
+        };
         let reply = if !text.is_empty() || run.end {
             text
         } else if run.cards.is_empty() && run.actions.is_empty() {
             moli_i18n::tr!("assistant.reply.unknown")
         } else {
             moli_i18n::tr!("assistant.reply.done")
+        };
+        let reply = if run.end {
+            reply
+        } else {
+            heard::truthful(reply, &run.actions)
         };
         tracing::info!(
             steps = run.usage.steps,
@@ -1460,6 +1493,11 @@ impl Assistant {
     }
 
     async fn tool(&self, name: &str, args: &Json, layout: &Layout, run: &mut Run) -> Json {
+        if heard::held_back(name, run) {
+            tracing::info!(tool = name, "held back: the words heard do not ask for it");
+            run.doubt = true;
+            return heard::not_asked();
+        }
         match name {
             "get_device" => self.get_device(args, layout),
             "set" => self.set(args, run).await,
@@ -1553,10 +1591,25 @@ impl Assistant {
                     "note": moli_i18n::tr!("assistant.tools.held_note"),
                 })
             }
+            // It left and nothing came back: said as failed, the person would
+            // give it again, and a shutter would stop on its way.
+            Err(e @ CommandError::Timeout) => {
+                action.status = "unsure";
+                action.error = Some(e.to_string());
+                json!({
+                    "status": "unsure",
+                    "error": e.to_string(),
+                    "note": moli_i18n::tr!("assistant.tools.unsure_note"),
+                })
+            }
             Err(e) => {
                 action.status = "failed";
                 action.error = Some(e.to_string());
-                json!({ "status": "failed", "error": e.to_string() })
+                json!({
+                    "status": "failed",
+                    "error": e.to_string(),
+                    "note": moli_i18n::tr!("assistant.tools.failed_note"),
+                })
             }
         };
         run.actions.push(action);
@@ -1768,6 +1821,11 @@ struct Run {
     tools: Vec<String>,
     /// `end_conversation` was called.
     end: bool,
+    /// The question was spoken: what the person's words ask for, and whether
+    /// a tool was held back because they did not (`heard::held_back`).
+    spoken: bool,
+    asked: heard::Asked,
+    doubt: bool,
     /// What the web searches cost (dollars).
     search_cost: f64,
     /// Web searches and automation drafts made (`MAX_SEARCHES`, `MAX_DRAFTS`).
@@ -3305,6 +3363,40 @@ mod tests {
         assert_eq!(reply.reply, "C'est allume.");
         assert_eq!(reply.actions.len(), 1);
         assert_eq!(reply.actions[0].status, "done");
+    }
+
+    /// Words that ask for nothing (the room, misheard) switch nothing on,
+    /// even when the model orders it: it asks instead, and its question stays.
+    #[tokio::test]
+    async fn misheard_words_order_nothing() {
+        let order = json!({
+            "id": "msg_test_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+            "stop_reason": "tool_use",
+            "content": [{ "type": "tool_use", "id": "toolu_test_a", "name": "set",
+                "input": { "point": "fake:lamp/on", "value": true, "say": "C'est allumé." } }],
+            "usage": { "input_tokens": 5, "output_tokens": 5 }
+        });
+        let question = "Tu veux que j'allume la lampe ?";
+        let ask = json!({
+            "id": "msg_test_2", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+            "stop_reason": "end_turn",
+            "content": [{ "type": "text", "text": question }],
+            "usage": { "input_tokens": 5, "output_tokens": 5 }
+        });
+        let (moli, asked) = claude_with_lamp(vec![order.clone(), ask.clone()]).await;
+        let reply = moli.turn(spoken("La lampe et ses agents")).await.unwrap();
+        assert_eq!(reply.reply, question);
+        assert!(reply.actions.is_empty() && !lamp_is_on(&moli));
+        assert!(asked.lock().unwrap()[1].contains("not_done"));
+
+        // Typed, the words are the person's own: the model is trusted.
+        let (moli, _) = claude_with_lamp(vec![order]).await;
+        let turn: Turn = serde_json::from_value(json!({
+            "messages": [{ "role": "user", "content": "La lampe" }],
+        }))
+        .unwrap();
+        assert_eq!(moli.turn(turn).await.unwrap().actions[0].status, "done");
+        assert!(lamp_is_on(&moli));
     }
 
     /// An order that failed is not announced as done: the model hears the

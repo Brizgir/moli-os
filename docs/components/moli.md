@@ -268,11 +268,16 @@ masqué raccroche.
   une seconde plus tôt. La compression des réponses ne touche jamais `audio/*` (elle retiendrait
   le son). Piper reste entier (WAV).
 - `POST /api/assistant/listen` : WAV 16 kHz mono (ce que le tableau de bord envoie) ou tout
-  format audio accepté par OpenAI → `{ text, engine }`. Cloud d'abord, **Whisper local**
+  format audio accepté par OpenAI → `{ text, engine, unclear }`. Cloud d'abord, **Whisper local**
   (`local_listen`) si le cloud échoue ou est coupé (WAV seulement).
 - `POST /api/assistant` avec `spoken: true` : consigne orale ajoutée au prompt (une phrase
   d'une quinzaine de mots, rien que la réponse, pas de symbole, nombres comme on les dit,
   « il faut valider à l'écran » si un ordre attend).
+- **Phrase mal entendue** (`heard.rs`) : un tour dicté n'agit que si les mots le demandent
+  (listes `assistant.asks.*` des locales). Sinon `set`, `ambiance` et les automatismes ne font
+  rien et Moli demande ce qu'on voulait ; « oui » à sa question suffit. Un texte dans un autre
+  alphabet est pris pour du bruit (`unclear`). Un ordre raté n'est jamais dit fait, un ordre
+  sans retour (`unsure`) est dit incertain. À l'écrit, rien ne change.
 - En conversation, `show` n'est pas proposé au modèle : un aller-retour de moins (environ une
   seconde). L'écran reçoit les cartes que la question appelle (`guess_cards`) et celles des
   appareils commandés. Hors conversation, un tour s'arrête aussi dès que le modèle écrit sa

@@ -65,11 +65,7 @@ impl Keys {
     pub(crate) fn from_parts(private: &[u8], auth: &[u8]) -> anyhow::Result<Self> {
         let secret =
             SecretKey::from_slice(private).map_err(|_| anyhow::anyhow!("not a private key"))?;
-        let public = secret
-            .public_key()
-            .to_sec1_point(false)
-            .as_bytes()
-            .to_vec();
+        let public = secret.public_key().to_sec1_point(false).as_bytes().to_vec();
         let auth = auth.try_into().context("authentication secret")?;
         Ok(Self {
             secret,

@@ -80,6 +80,9 @@
   "moli.action.refuse": "Declined",
   "moli.action.plus_en_attente": "No longer pending",
   "moli.action.echec": "It didn’t work",
+  "moli.action.sans_retour": "No answer",
+  "moli.action.verifie": "It may be done: check before trying again",
+  "moli.voix.repete": "I didn’t catch that, could you say it again?",
   "moli.action.rate": "Failed",
 
   "moli.historique.indisponible": "History unavailable.",
