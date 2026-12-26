@@ -12,6 +12,7 @@
   import FilterChips from '../ui/FilterChips.svelte';
   import { categoryOf, loadFilter } from '../lib/filters.js';
   import { floorsOf } from '../lib/floors.js';
+  import { pictureOf } from '../lib/room-pictures.js';
   import { t } from '../../lib/i18n.svelte.js';
 
   let plan = $state(cachedPlan);
@@ -134,7 +135,7 @@
       {/if}
       <div class="rooms">
         {#each floor.rooms as room (room.name)}
-          <div class="slot"><RoomCard {room} every={filter.includes('capteurs')} icons={look === 'icons'} onedit={(r) => (sheet = r)} /></div>
+          <div class="slot"><RoomCard {room} every={filter.includes('capteurs')} icons={look === 'icons'} picture={look === 'icons' ? null : pictureOf(room)} onedit={(r) => (sheet = r)} /></div>
         {/each}
         {#if floor === floors.at(-1)}
           <div class="slot">{@render addRoom()}</div>

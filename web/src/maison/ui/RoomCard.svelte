@@ -19,8 +19,9 @@
    *  « Mets… »), clims (a tap opens the dial), and what it senses as low tiles.
    *  `icons`: tiles show the disc only (names on hover and for screen
    *  readers). `every`: each sensor shows, even silent (filtered view). */
-  /** `onedit`: the room's sheet (rename, icon, other names), from Pièces. */
-  let { room, every = false, icons = false, onedit = null } = $props();
+  /** `onedit`: the room's sheet (rename, icon, other names), from Pièces.
+   *  `picture`: an image of such a room on top, dark while its lights are off. */
+  let { room, every = false, icons = false, onedit = null, picture = null } = $props();
 
   const locked = $derived(protectedRoom(room.name));
 
@@ -189,6 +190,9 @@
 </script>
 
 <section class="card room">
+  {#if picture}
+    <img class="picture" class:lit={room.lit} src={picture} alt="" loading="lazy" decoding="async" width="960" height="400" />
+  {/if}
   <div class="head">
     <span class="room-icon" class:lit={room.lit}><Icon name={room.icon} size={22} /></span>
     <div class="title">
@@ -320,6 +324,27 @@
     gap: var(--sp-3);
   }
 
+  .picture {
+    display: block;
+    width: 100%;
+    height: 116px;
+    object-fit: cover;
+    object-position: 100% 60%;
+    border-radius: var(--r-md);
+    filter: brightness(0.62) saturate(0.6);
+    transition: filter 0.6s var(--ease);
+  }
+
+  .picture.lit {
+    filter: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .picture {
+      transition: none;
+    }
+  }
+
   .head {
     display: flex;
     align-items: center;
@@ -370,9 +395,8 @@
     gap: 6px;
     font-size: 17px;
     font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
   }
 
   .lock {
