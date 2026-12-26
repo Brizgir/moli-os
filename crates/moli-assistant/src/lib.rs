@@ -122,7 +122,7 @@ pub struct Config {
     /// default OpenAI's, or `base_url` when OpenAI thinks.
     #[serde(default)]
     pub base_url_voice: Option<String>,
-    /// The conversation's model; by default the provider's (`claude-opus-5-5`,
+    /// The conversation's model; by default the provider's (`claude-opus-5-6`,
     /// `gpt-4.1-mini`).
     #[serde(default)]
     pub model: Option<String>,
@@ -2720,7 +2720,7 @@ mod tests {
     #[tokio::test]
     async fn claude_runs_parallel_calls_and_hears_their_results() {
         let first = json!({
-            "id": "msg_test_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+            "id": "msg_test_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
             "stop_reason": "tool_use",
             "content": [
                 { "type": "thinking", "thinking": "", "signature": "c2lnLXRlc3Q=" },
@@ -2730,7 +2730,7 @@ mod tests {
             "usage": { "input_tokens": 50, "cache_creation_input_tokens": 3_000, "cache_read_input_tokens": 0, "output_tokens": 60 }
         });
         let second = json!({
-            "id": "msg_test_2", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+            "id": "msg_test_2", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
             "stop_reason": "end_turn",
             "content": [{ "type": "text", "text": "C'est allumé." }],
             "usage": { "input_tokens": 200, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 3_000, "output_tokens": 10 }
@@ -2742,7 +2742,7 @@ mod tests {
         .unwrap();
         let reply = moli.turn(turn).await.unwrap();
         assert_eq!(reply.reply, "C'est allumé.");
-        assert_eq!(reply.model, "claude-opus-5-5");
+        assert_eq!(reply.model, "claude-opus-5-6");
         assert_eq!(reply.actions.len(), 1);
         assert_eq!(reply.actions[0].status, "done");
         assert!(lamp_is_on(&moli));
@@ -2804,7 +2804,7 @@ mod tests {
     #[tokio::test]
     async fn a_refusal_from_claude_does_nothing() {
         let refused = json!({
-            "id": "msg_test", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+            "id": "msg_test", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
             "stop_reason": "refusal",
             "stop_details": { "type": "refusal", "category": "cyber", "explanation": null },
             "content": [{ "type": "tool_use", "id": "toolu_x", "name": "set", "input": { "point": "fake:lamp/on", "value": true, "say": "" } }],
@@ -2822,7 +2822,7 @@ mod tests {
     #[tokio::test]
     async fn a_cut_answer_from_claude_runs_no_call() {
         let cut = json!({
-            "id": "msg_test", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+            "id": "msg_test", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
             "stop_reason": "max_tokens",
             "content": [
                 { "type": "text", "text": "Je m'en occupe." },
@@ -2875,9 +2875,9 @@ mod tests {
             claude.brain(),
             Brain {
                 provider: Provider::Anthropic,
-                model: "claude-opus-5-5".into(),
-                builder_model: "claude-opus-5-5".into(),
-                search_model: "claude-opus-5-5".into(),
+                model: "claude-opus-5-6".into(),
+                builder_model: "claude-opus-5-6".into(),
+                search_model: "claude-opus-5-6".into(),
             }
         );
         assert!(!claude.0.anthropic.is_local());
@@ -2892,14 +2892,14 @@ mod tests {
             style: "enjoue".into(),
             pace: None,
             provider: Some("anthropic".into()),
-            model: Some("claude-sonnet-5-5".into()),
+            model: Some("claude-sonnet-5-6".into()),
         });
         assert_eq!(
             set.brain(),
             Brain {
                 provider: Provider::Anthropic,
-                model: "claude-sonnet-5-5".into(),
-                builder_model: "claude-opus-5-5".into(),
+                model: "claude-sonnet-5-6".into(),
+                builder_model: "claude-opus-5-6".into(),
                 search_model: String::new(),
             }
         );
@@ -3371,7 +3371,7 @@ mod tests {
     #[tokio::test]
     async fn misheard_words_order_nothing() {
         let order = json!({
-            "id": "msg_test_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+            "id": "msg_test_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
             "stop_reason": "tool_use",
             "content": [{ "type": "tool_use", "id": "toolu_test_a", "name": "set",
                 "input": { "point": "fake:lamp/on", "value": true, "say": "C'est allumé." } }],
@@ -3379,7 +3379,7 @@ mod tests {
         });
         let question = "Tu veux que j'allume la lampe ?";
         let ask = json!({
-            "id": "msg_test_2", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+            "id": "msg_test_2", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
             "stop_reason": "end_turn",
             "content": [{ "type": "text", "text": question }],
             "usage": { "input_tokens": 5, "output_tokens": 5 }

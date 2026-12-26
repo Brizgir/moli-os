@@ -16,11 +16,11 @@ Avec Claude :
 ```toml
 [assistant]
 provider = "anthropic"                 # "anthropic" | "openai"
-model = "claude-opus-5-5"              # la conversation (défaut) ; claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-1
-builder_model = "claude-opus-5-5"      # dessiner des automatismes
+model = "claude-opus-5-6"              # la conversation (défaut) ; claude-sonnet-5-6, claude-haiku-5-5, claude-fable-5-2
+builder_model = "claude-opus-5-6"      # dessiner des automatismes
 effort = "low"                         # profondeur de réflexion en conversation : low (défaut) … max
 builder_effort = "high"                # … pour un brouillon d'automatisme
-# search_model = "claude-opus-5-5"     # recherche web ; défaut : model ; "" = pas de web
+# search_model = "claude-opus-5-6"     # recherche web ; défaut : model ; "" = pas de web
 # base_url = "https://api.anthropic.com"        # défaut ; avec ou sans /v1
 # base_url_voice = "https://api.openai.com/v1"  # la voix (Anthropic n'en fait pas)
 # timezone = "Europe/Paris"
@@ -72,19 +72,20 @@ filets de sécurité sont les mêmes pour les deux fournisseurs. Pas de SDK Rust
 - **`tool_choice`** : `auto`, ou `none` au dernier tour ; jamais `any`/`tool` (refusés en 400) :
   le prompt dit quand appeler un outil. Jamais de réponse pré-remplie.
 - **Réflexion adaptative** : `thinking` n'est jamais envoyé (ni désactivé, ni `budget_tokens` :
-  400 sur Opus 5.5, Sonnet 5.5, Fable 5.1). La profondeur se règle par
+  400 sur Opus 5.6, Sonnet 5.6, Fable 5.2). La profondeur se règle par
   `output_config.effort` : `effort` (défaut `low`, la latence d'une maison) pour la conversation
   et les messages des automatismes, `builder_effort` (défaut `high`) pour les brouillons. Sur
-  Opus 5.5 l'effort par défaut serait `medium` : Moli le fixe toujours.
+  Opus 5.6 l'effort par défaut serait `medium` : Moli le fixe toujours.
 - **Appels en parallèle** : plusieurs `tool_use` dans une réponse sont tous exécutés, et tous
   leurs `tool_result` repartent dans **un seul** message `user`, après les blocs de la réponse
   renvoyés tels quels (les blocs `thinking` compris, tant que la boucle continue sur le même
   modèle). L'historique ne fait que s'allonger dans un tour : rien n'est réécrit.
 - **`stop_reason` lu avant `content`** : `refusal` → rien de ce que la réponse demandait n'est
   exécuté, la famille entend « Je préfère ne pas répondre à cette demande. » (journal : la
-  catégorie) ; `max_tokens` → les mots arrivés sont dits, aucun appel n'est exécuté ;
+  catégorie) ; `max_tokens` ou
+  `schema_enforcement_failed` → les mots arrivés sont dits, aucun appel n'est exécuté ;
   `end_turn`, `tool_use` → comme d'habitude.
-- **Repli côté serveur** : sur l'API d'Anthropic elle-même, Opus 5.5, Sonnet 5.5 et Fable 5.1
+- **Repli côté serveur** : sur l'API d'Anthropic elle-même, Opus 5.6, Sonnet 5.6 et Fable 5.2
   envoient `fallbacks: "default"` (en-tête `anthropic-beta: server-side-fallback-2026-07-01`) :
   une demande refusée par les garde-fous est rejouée par Anthropic sur le modèle qu'il
   recommande pour ce cas. Pas pour Haiku (refusé), ni derrière un autre `base_url`.
@@ -100,14 +101,19 @@ filets de sécurité sont les mêmes pour les deux fournisseurs. Pas de SDK Rust
   (`local_listen`, `local_speech`). Sans les deux, pas de conversation à voix haute ; l'écrit
   marche. La carte Système le dit.
 
-Coûts estimés (`pricing.rs`, dollars par million de jetons, oct. 2026) :
+Coûts estimés (`pricing.rs`, dollars par million de jetons, déc. 2026) :
 
 | Modèle | Entrée | Cache relu | Sortie |
 |---|---|---|---|
-| claude-opus-5-5 | 4 | 0,20 | 20 |
-| claude-sonnet-5-5 | 2 | 0,20 | 10 |
+| claude-opus-5-6 | 4 | 0,20 | 20 |
+| claude-sonnet-5-6 | 2 | 0,10 | 10 |
 | claude-haiku-5-5 (≤ 100 k jetons) | 0,10 | 0,01 | 0,50 |
-| claude-fable-5-1 | 10 | 0,25 | 50 |
+| claude-fable-5-2 | 8 | 0,20 | 40 |
+
+Un modèle remplacé (Opus 5.5, Sonnet 5.5, Fable 5.1) choisi dans Système passe tout seul à son
+successeur, au même prix ou moins cher ; un modèle écrit dans `moli.toml` n'est jamais changé.
+Opus 5.6 et Fable 5.2 demandent qu'Anthropic puisse garder les échanges 30 jours : un compte en
+« zero data retention » doit garder Sonnet 5.6, Haiku 5.5 ou `claude-opus-5-5`.
 
 Une écriture dans le cache coûte 1,25 × l'entrée. Le modèle de chaque réponse est celui qui
 compte (`Reply.model`).

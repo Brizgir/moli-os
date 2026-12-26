@@ -31,12 +31,19 @@ use crate::llm::Endpoint;
 
 /// The models offered, the default first. Exact ids, never a dated suffix.
 pub(crate) const MODELS: [&str; 4] = [
-    "claude-opus-5-5",
-    "claude-sonnet-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
     "claude-haiku-5-5",
-    "claude-fable-5-1",
+    "claude-fable-5-2",
 ];
 pub(crate) const DEFAULT_MODEL: &str = MODELS[0];
+/// Models offered before, and the one that took their place at the same
+/// price or less: a person's earlier choice follows.
+const REPLACED: [(&str, &str); 3] = [
+    ("claude-opus-5-5", "claude-opus-5-6"),
+    ("claude-sonnet-5-5", "claude-sonnet-5-6"),
+    ("claude-fable-5-1", "claude-fable-5-2"),
+];
 pub(crate) const DEFAULT_URL: &str = "https://api.anthropic.com";
 /// Effort levels Anthropic knows, lightest first.
 pub(crate) const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
@@ -69,12 +76,25 @@ pub(crate) struct Ask<'a> {
     pub schema: Option<&'a Json>,
 }
 
+/// The model offered today for one chosen in the dashboard.
+pub(crate) fn current(model: String) -> String {
+    REPLACED
+        .iter()
+        .find(|(before, _)| *before == model)
+        .map_or(model, |(_, now)| (*now).to_owned())
+}
+
 /// Whether `model` can be run again elsewhere when declined (Haiku cannot:
 /// the parameter would be refused).
 fn has_fallbacks(model: &str) -> bool {
-    ["claude-opus-5", "claude-fable-5", "claude-sonnet-5-5"]
-        .iter()
-        .any(|m| model.starts_with(m))
+    [
+        "claude-opus-5",
+        "claude-fable-5",
+        "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
+    ]
+    .iter()
+    .any(|m| model.starts_with(m))
 }
 
 /// The request's body, and the betas it needs (`anthropic-beta`).
@@ -441,7 +461,8 @@ pub(crate) enum Ending {
     Done,
     /// Declined by the model's safeguards: nothing in it is run.
     Refused(String),
-    /// Cut by `max_tokens` (or the context window): its calls are not run.
+    /// Cut by `max_tokens` (or the context window), or off the schema it had
+    /// to follow (`schema_enforcement_failed`): its calls are not run.
     Cut,
     /// The server paused its own tools' loop: send it back as it is.
     Paused,
@@ -455,22 +476,25 @@ pub(crate) fn ending(answer: &Json) -> Ending {
                 .unwrap_or("unspecified")
                 .to_owned(),
         ),
-        Some("max_tokens" | "model_context_window_exceeded") => Ending::Cut,
+        Some("max_tokens" | "model_context_window_exceeded" | "schema_enforcement_failed") => {
+            Ending::Cut
+        }
         Some("pause_turn") => Ending::Paused,
         _ => Ending::Done,
     }
 }
 
 /// The blocks to send back: as they came, but after a server-side
-/// fallback, only the words of what came before it.
+/// fallback, only the words of what came before it. The `fallback` block
+/// stays in its place: Anthropic checks the thinking around it by it.
 fn replayed(content: &[Json]) -> Vec<Json> {
     let Some(boundary) = content.iter().rposition(|b| b["type"] == "fallback") else {
         return content.to_vec();
     };
     content[..boundary]
         .iter()
-        .filter(|b| b["type"] == "text")
-        .chain(&content[boundary + 1..])
+        .filter(|b| b["type"] == "text" || b["type"] == "fallback")
+        .chain(&content[boundary..])
         .cloned()
         .collect()
 }
@@ -722,7 +746,7 @@ mod tests {
         let tools = functions();
         let (body, betas) = request(
             &Ask {
-                model: "claude-opus-5-5",
+                model: "claude-opus-5-6",
                 messages: &messages,
                 tools: Some(&tools),
                 last: false,
@@ -734,7 +758,7 @@ mod tests {
         assert_eq!(
             body,
             json!({
-                "model": "claude-opus-5-5",
+                "model": "claude-opus-5-6",
                 "max_tokens": 16_000,
                 "system": [
                     { "type": "text", "text": "Tu es Moli.", "cache_control": { "type": "ephemeral" } },
@@ -769,7 +793,7 @@ mod tests {
     #[test]
     fn no_fallback_where_it_would_be_refused() {
         let messages = conversation();
-        for (model, anthropic) in [("claude-haiku-5-5", true), ("claude-opus-5-5", false)] {
+        for (model, anthropic) in [("claude-haiku-5-5", true), ("claude-opus-5-6", false)] {
             let (body, betas) = request(
                 &Ask {
                     model,
@@ -798,7 +822,7 @@ mod tests {
         let tools = functions();
         let (body, _) = request(
             &Ask {
-                model: "claude-sonnet-5-5",
+                model: "claude-sonnet-5-6",
                 messages: &messages,
                 tools: Some(&tools),
                 last: true,
@@ -819,7 +843,7 @@ mod tests {
     #[test]
     fn parallel_calls_go_there_and_back() {
         let raw = json!({
-            "id": "msg_test", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+            "id": "msg_test", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
             "stop_reason": "tool_use",
             "content": [
                 { "type": "thinking", "thinking": "", "signature": "c2lnbmF0dXJlLXRlc3Q=" },
@@ -853,7 +877,7 @@ mod tests {
         ];
         let (body, _) = request(
             &Ask {
-                model: "claude-opus-5-5",
+                model: "claude-opus-5-6",
                 messages: &messages,
                 tools: None,
                 last: false,
@@ -896,7 +920,7 @@ mod tests {
     #[test]
     fn a_refusal_runs_nothing() {
         let raw = json!({
-            "model": "claude-opus-5-5", "stop_reason": "refusal",
+            "model": "claude-opus-5-6", "stop_reason": "refusal",
             "stop_details": { "type": "refusal", "category": "cyber", "explanation": null },
             "content": [{ "type": "tool_use", "id": "toolu_x", "name": "set", "input": {} }],
             "usage": { "input_tokens": 10, "output_tokens": 0 }
@@ -909,8 +933,14 @@ mod tests {
 
     #[test]
     fn a_cut_answer_keeps_its_words_not_its_calls() {
+        for stop in ["max_tokens", "schema_enforcement_failed"] {
+            a_cut_answer(stop);
+        }
+    }
+
+    fn a_cut_answer(stop: &str) {
         let raw = json!({
-            "model": "claude-opus-5-5", "stop_reason": "max_tokens",
+            "model": "claude-opus-5-6", "stop_reason": stop,
             "content": [
                 { "type": "text", "text": "Je regarde" },
                 { "type": "tool_use", "id": "toolu_x", "name": "set", "input": { "point": "lampe-1/on" } }
@@ -928,10 +958,10 @@ mod tests {
         let content = [
             json!({ "type": "thinking", "thinking": "", "signature": "x" }),
             json!({ "type": "text", "text": "Je " }),
-            json!({ "type": "fallback", "from": { "model": "claude-opus-5-5" }, "to": { "model": "claude-opus-5" } }),
+            json!({ "type": "fallback", "from": { "model": "claude-opus-5-6" }, "to": { "model": "claude-opus-5-5" } }),
             json!({ "type": "tool_use", "id": "toolu_y", "name": "set", "input": {} }),
         ];
-        assert_eq!(replayed(&content), [content[1].clone(), content[3].clone()]);
+        assert_eq!(replayed(&content), content[1..]);
     }
 
     #[test]
@@ -999,7 +1029,7 @@ mod tests {
         let schema = json!({ "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] });
         let (body, _) = request(
             &Ask {
-                model: "claude-opus-5-5",
+                model: "claude-opus-5-6",
                 messages: &messages,
                 tools: None,
                 last: false,
@@ -1018,7 +1048,7 @@ mod tests {
 
     #[test]
     fn a_web_question_uses_the_server_search() {
-        let body = search_request("claude-opus-5-5", "Europe/Paris", "Qui a gagné hier ?");
+        let body = search_request("claude-opus-5-6", "Europe/Paris", "Qui a gagné hier ?");
         assert_eq!(
             body["tools"],
             json!([{ "type": "web_search_20260209", "name": "web_search", "max_uses": 3,
@@ -1036,7 +1066,7 @@ mod tests {
     #[tokio::test]
     async fn a_paused_search_is_resumed() {
         let paused = json!({
-            "model": "claude-opus-5-5", "stop_reason": "pause_turn",
+            "model": "claude-opus-5-6", "stop_reason": "pause_turn",
             "content": [
                 { "type": "server_tool_use", "id": "srvtoolu_test", "name": "web_search", "input": { "query": "match" } },
                 { "type": "web_search_tool_result", "tool_use_id": "srvtoolu_test", "content": { "type": "web_search_tool_result_error", "error_code": "max_uses_exceeded" } }
@@ -1044,7 +1074,7 @@ mod tests {
             "usage": { "input_tokens": 900, "output_tokens": 30, "server_tool_use": { "web_search_requests": 1 } }
         });
         let done = json!({
-            "model": "claude-opus-5-5", "stop_reason": "end_turn",
+            "model": "claude-opus-5-6", "stop_reason": "end_turn",
             "content": [{ "type": "text", "text": "Lyon a gagné 2 à 1." }],
             "usage": { "input_tokens": 1_200, "cache_read_input_tokens": 300, "output_tokens": 20, "server_tool_use": { "web_search_requests": 1 } }
         });
@@ -1055,7 +1085,7 @@ mod tests {
         let text = search(
             &endpoint,
             None,
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             "Europe/Paris",
             "Le match ?",
             &mut spent,

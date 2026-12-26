@@ -120,6 +120,8 @@ fn read_prefs(path: &Path) -> Option<Prefs> {
         prefs.provider = None;
         prefs.model = None;
     }
+    // A Claude model replaced since: the one that took its place.
+    prefs.model = prefs.model.map(claude::current);
     // `perso`: the tone of `moli.toml`, kept when only the model was chosen.
     (CLOUD_VOICES.contains(&prefs.voice.as_str())
         && (style_text(&prefs.style).is_some() || prefs.style == "perso"))
@@ -441,12 +443,12 @@ mod tests {
                 model: None,
             })
         );
-        // Who thinks is kept; an unknown provider is dropped with its model.
+        // Who thinks is kept, a replaced model by its successor; an unknown provider is dropped with its model.
         std::fs::write(&path, r#"{"voice":"nova","style":"perso","provider":"anthropic","model":"claude-sonnet-5-5"}"#).unwrap();
         let read = read_prefs(&path).unwrap();
         assert_eq!(
             (read.provider.as_deref(), read.model.as_deref()),
-            (Some("anthropic"), Some("claude-sonnet-5-5"))
+            (Some("anthropic"), Some("claude-sonnet-5-6"))
         );
         std::fs::write(
             &path,

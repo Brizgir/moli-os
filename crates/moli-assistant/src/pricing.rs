@@ -1,5 +1,5 @@
 //! What an exchange costs in the provider's credit, estimated from the usage
-//! it reports and public prices (dollars, October 2026). Prices change: an
+//! it reports and public prices (dollars, December 2026). Prices change: an
 //! estimate for the dashboard and the recap, never an invoice.
 
 /// Dollars per million tokens: input, input read from the provider's cache,
@@ -19,9 +19,14 @@ const CACHE_WRITE: f64 = 0.25;
 /// are those of prompts up to 100 000 tokens, which the house's never pass.
 pub(crate) fn rates(model: &str) -> Option<Rates> {
     let (input, cached, output) = match model {
-        m if m.starts_with("claude-opus-5-5") => (4.00, 0.20, 20.00),
-        m if m.starts_with("claude-sonnet-5-5") => (2.00, 0.20, 10.00),
+        m if m.starts_with("claude-opus-5-6") || m.starts_with("claude-opus-5-5") => {
+            (4.00, 0.20, 20.00)
+        }
+        m if m.starts_with("claude-sonnet-5-6") || m.starts_with("claude-sonnet-5-5") => {
+            (2.00, 0.10, 10.00)
+        }
         m if m.starts_with("claude-haiku-5-5") => (0.10, 0.01, 0.50),
+        m if m.starts_with("claude-fable-5-2") => (8.00, 0.20, 40.00),
         m if m.starts_with("claude-fable-5-1") => (10.00, 0.25, 50.00),
         m if m.starts_with("gpt-4.1-nano") => (0.10, 0.025, 0.40),
         m if m.starts_with("gpt-4.1-mini") => (0.40, 0.10, 1.60),
@@ -118,7 +123,7 @@ mod tests {
 
     #[test]
     fn claude_is_priced_cache_included() {
-        // Opus 5.5: 200 fresh, 5 000 read from the cache, 1 000 written, 40 out.
+        // Opus 5.6: 200 fresh, 5 000 read from the cache, 1 000 written, 40 out.
         let usage = serde_json::json!({
             "prompt_tokens": 6_200,
             "prompt_tokens_details": { "cached_tokens": 5_000 },
@@ -127,14 +132,14 @@ mod tests {
         });
         let expected =
             (200.0 * 4.0 + 1_000.0 * 4.0 * 1.25 + 5_000.0 * 0.20 + 40.0 * 20.0) / 1_000_000.0;
-        let cost = chat("claude-opus-5-5", &usage);
+        let cost = chat("claude-opus-5-6", &usage);
         assert!((cost - expected).abs() < 1e-12, "{cost}");
-        for model in ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"] {
+        for model in crate::claude::MODELS {
             assert!(think(model, 1_000, 0, 0) > 0.0, "{model}");
         }
         assert!(
             think("claude-haiku-5-5", 1_000_000, 0, 1_000_000)
-                < think("claude-sonnet-5-5", 1_000_000, 0, 0)
+                < think("claude-sonnet-5-6", 1_000_000, 0, 0)
         );
     }
 }

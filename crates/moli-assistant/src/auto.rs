@@ -897,7 +897,7 @@ mod tests {
         let messages = [json!({ "role": "user", "content": "lampe" })];
         let schema = schema();
         let ask = crate::claude::Ask {
-            model: "claude-opus-5-5",
+            model: "claude-opus-5-6",
             messages: &messages,
             tools: None,
             last: false,
