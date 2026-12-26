@@ -54,6 +54,20 @@ impl Gateway {
         probe.pinned_fingerprint().context("no certificate seen")
     }
 
+    /// A request with the token. `bare`: a POST with nothing in it. The box
+    /// answers `411 Length Required` unless it says so, and Hyper does not.
+    fn request(&self, method: Method, path: &str, bare: bool) -> http::request::Builder {
+        let builder = self
+            .http
+            .request(method, &format!("{BASE}{path}"))
+            .header("authorization", format!("Bearer {}", self.token));
+        if bare {
+            builder.header("content-length", "0")
+        } else {
+            builder
+        }
+    }
+
     /// A request on the shared connection. Every one we send is safe to
     /// repeat: reads, and orders that name where a shutter goes.
     async fn call(
@@ -62,10 +76,8 @@ impl Gateway {
         path: &str,
         body: Option<&Json>,
     ) -> anyhow::Result<(StatusCode, Json)> {
-        let builder = self
-            .http
-            .request(method, &format!("{BASE}{path}"))
-            .header("authorization", format!("Bearer {}", self.token));
+        let bare = method == Method::POST && body.is_none();
+        let builder = self.request(method, path, bare);
         let request = match body {
             Some(body) => moli_net::json_body(builder, body)?,
             None => moli_net::empty(builder)?,
@@ -109,7 +121,7 @@ impl Gateway {
             .call(Method::POST, &format!("/events/{listener}/fetch"), None)
             .await?;
         if !status.is_success() {
-            tracing::debug!(%status, "tahoma event listener lost");
+            tracing::warn!(%status, why = said(&body), "tahoma event listener lost");
             return Ok(None);
         }
         Ok(Some(match body {
@@ -147,4 +159,23 @@ fn said(body: &Json) -> String {
         .as_str()
         .map(|e| format!(" ({})", e.chars().take(200).collect::<String>()))
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bare_post_says_its_length() {
+        let gateway =
+            Gateway::new("192.0.2.1", PORT, "00".repeat(32), "a-token".to_owned()).unwrap();
+        let length = |method, bare| {
+            let builder = gateway.request(method, "/events/e/fetch", bare);
+            let headers = builder.headers_ref().unwrap();
+            assert_eq!(headers["authorization"], "Bearer a-token");
+            headers.get("content-length").cloned()
+        };
+        assert_eq!(length(Method::POST, true).unwrap(), "0");
+        assert_eq!(length(Method::GET, false), None);
+    }
 }

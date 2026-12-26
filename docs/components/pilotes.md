@@ -223,7 +223,9 @@ docker exec -i homeassistant python3 - < tuya-export.py \
   `open`, `moving`, `battery`, `battery_low`. Portails et garages : sens `control`, accord demandé.
 - **Pièges** : un `execId` n'est pas un mouvement réussi ; un `ExecutionStateChangedEvent` `FAILED`
   sur un ordre de Moli devient un avis à la maison. L'API locale ne donne pas les pièces. Un
-  volet RTS n'a aucun état. Écrit d'après la spécification de Somfy, pas encore vu sur une vraie box.
+  volet RTS n'a aucun état. Un `POST` sans
+  corps doit dire sa longueur (`Content-Length: 0`), sinon `411` : absent de la spécification, vu sur
+  une vraie box. Un relevé refusé dès l'inscription n'est réessayé qu'une fois par minute.
 
 ## `reolink` : caméras Reolink (`crates/moli-reolink`)
 
@@ -878,7 +880,7 @@ ni pièce native). Il ne déplace jamais rien. Sans argument : plan à blanc ; `
 | `moonraker` | `moli-moonraker` | HTTP local 7125 | lumière, `control` (humain pour un agent) | Snapmaker U1 |
 | `tapo` | `moli-tapo` | HTTP 80 + KLAP v2 | oui : tout | pas encore (cible : Tapo L530) |
 | `igd` | `moli-igd` | UPnP IGD (SSDP + SOAP) | non | Livebox |
-| `tahoma` | `moli-tahoma` | HTTPS local, événements relevés | oui | (à confirmer sur une vraie box) |
+| `tahoma` | `moli-tahoma` | HTTPS local, événements relevés | oui | box TaHoma, volets io (lecture) |
 | `netatmo` | `moli-netatmo` | HTTPS, API cloud officielle (OAuth2) | consigne d'une pièce, retour au planning, mode de la maison, planning suivi ; plannings modifiés et créés (humain seulement) | pas encore (cible : thermostat et vannes Netatmo) |
 | `ipp` | `moli-ipp` | IPP 2.0 HTTP 631 | identifier, annuler, imprimer (tableau de bord) | Canon MG3600 |
 | `host` | `moli-host` | /proc, /sys ; WoL ; agent HTTP sortant | allumer, éteindre, veille, Claude et Codex pour le téléphone (PIN) | hôte Linux ; PC Windows avec l'agent |

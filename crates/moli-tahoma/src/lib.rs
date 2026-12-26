@@ -44,6 +44,8 @@ const LOOK_TOKEN: Duration = Duration::from_secs(5);
 /// Something moves (or was just asked to): the box's own limit.
 const FETCH_BUSY: Duration = Duration::from_secs(1);
 const FETCH_QUIET: Duration = Duration::from_secs(2);
+/// Between two fetches when the box refuses them.
+const FETCH_REFUSED: Duration = Duration::from_secs(60);
 const BUSY: Duration = Duration::from_secs(60);
 /// Everything again, in case an event was lost.
 const RESYNC: Duration = Duration::from_secs(15 * 60);
@@ -299,9 +301,13 @@ async fn follow(
     let followed = Followed::default();
     let mut busy_until = Instant::now();
     let mut loaded = Instant::now();
+    let mut answered = false;
+    let mut refused = false;
     loop {
         let now = Instant::now();
-        let rest = if now < busy_until {
+        let rest = if refused {
+            FETCH_REFUSED
+        } else if now < busy_until {
             FETCH_BUSY
         } else {
             FETCH_QUIET
@@ -321,6 +327,8 @@ async fn follow(
         }
         let mut reload = loaded.elapsed() > RESYNC;
         if let Some(events) = gateway.events(&listener).await? {
+            answered = true;
+            refused = false;
             if !events.is_empty() {
                 busy_until = Instant::now() + BUSY;
             }
@@ -335,6 +343,10 @@ async fn follow(
                 }
             }
         } else {
+            // A listener that never answered once: the box refuses them,
+            // asking again at once would only wear it out.
+            refused = !answered;
+            answered = false;
             listener = gateway.listen().await?;
             reload = true;
         }
