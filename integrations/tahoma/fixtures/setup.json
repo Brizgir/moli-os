@@ -1,0 +1,83 @@
+{
+  "gateways": [{ "gatewayId": "1234-5678-9012", "connectivity": { "status": "OK", "protocolVersion": "2024.1.1" } }],
+  "devices": [
+    {
+      "deviceURL": "internal://1234-5678-9012/pod/0", "label": "TaHoma", "available": true, "enabled": true, "type": 1,
+      "controllableName": "internal:PodV3Component",
+      "definition": {
+        "uiClass": "Pod", "widgetName": "Pod",
+        "commands": [{ "commandName": "getName", "nparams": 0 }, { "commandName": "update", "nparams": 0 }],
+        "states": [{ "name": "core:NameState" }]
+      },
+      "states": [{ "name": "core:NameState", "type": 3, "value": "TaHoma" }]
+    },
+    {
+      "deviceURL": "io://1234-5678-9012/11111111", "label": "Volet salon", "available": true, "enabled": true, "type": 1,
+      "controllableName": "io:RollerShutterGenericIOComponent",
+      "definition": {
+        "uiClass": "RollerShutter", "widgetName": "PositionableRollerShutter",
+        "commands": [
+          { "commandName": "open", "nparams": 0 }, { "commandName": "close", "nparams": 0 },
+          { "commandName": "stop", "nparams": 0 }, { "commandName": "my", "nparams": 0 },
+          { "commandName": "setClosure", "nparams": 1 }, { "commandName": "setName", "nparams": 1 }
+        ],
+        "states": [
+          { "name": "core:ClosureState" }, { "name": "core:OpenClosedState" },
+          { "name": "core:MovingState" }, { "name": "core:BatteryState" }
+        ]
+      },
+      "states": [
+        { "name": "core:ClosureState", "type": 1, "value": 30 },
+        { "name": "core:OpenClosedState", "type": 3, "value": "open" },
+        { "name": "core:MovingState", "type": 6, "value": false },
+        { "name": "core:BatteryState", "type": 3, "value": "normal" }
+      ]
+    },
+    {
+      "deviceURL": "io://1234-5678-9012/22222222#1", "label": "Porte de garage", "available": false, "enabled": true, "type": 1,
+      "controllableName": "io:GarageOpenerIOComponent",
+      "definition": {
+        "uiClass": "GarageDoor", "widgetName": "PositionableGarageDoor",
+        "commands": [
+          { "commandName": "open", "nparams": 0 }, { "commandName": "close", "nparams": 0 },
+          { "commandName": "stop", "nparams": 0 }, { "commandName": "setClosure", "nparams": 1 }
+        ],
+        "states": [{ "name": "core:ClosureState" }]
+      },
+      "states": [{ "name": "core:ClosureState", "type": 1, "value": 100 }]
+    },
+    {
+      "deviceURL": "io://1234-5678-9012/33333333", "label": "Store terrasse", "available": true, "enabled": true, "type": 1,
+      "controllableName": "io:HorizontalAwningIOComponent",
+      "definition": {
+        "uiClass": "Awning", "widgetName": "PositionableHorizontalAwning",
+        "commands": [
+          { "commandName": "deploy", "nparams": 0 }, { "commandName": "undeploy", "nparams": 0 },
+          { "commandName": "stop", "nparams": 0 }, { "commandName": "my", "nparams": 0 },
+          { "commandName": "setDeployment", "nparams": 1 }
+        ],
+        "states": [{ "name": "core:DeploymentState" }]
+      },
+      "states": [{ "name": "core:DeploymentState", "type": 1, "value": 0 }]
+    },
+    {
+      "deviceURL": "rts://1234-5678-9012/16700001", "label": "Volet garage", "available": true, "enabled": true, "type": 1,
+      "controllableName": "rts:RollerShutterRTSComponent",
+      "definition": {
+        "uiClass": "RollerShutter", "widgetName": "UpDownRollerShutter",
+        "commands": [
+          { "commandName": "open", "nparams": 1 }, { "commandName": "close", "nparams": 1 },
+          { "commandName": "stop", "nparams": 1 }, { "commandName": "my", "nparams": 1 }
+        ],
+        "states": []
+      },
+      "states": []
+    },
+    {
+      "deviceURL": "io://1234-5678-9012/44444444", "label": "Capteur soleil", "available": true, "enabled": true, "type": 2,
+      "controllableName": "io:LightIOSystemSensor",
+      "definition": { "uiClass": "LightSensor", "widgetName": "LuminanceSensor", "commands": [], "states": [{ "name": "core:LuminanceState" }] },
+      "states": [{ "name": "core:LuminanceState", "type": 2, "value": 540.0 }]
+    }
+  ]
+}

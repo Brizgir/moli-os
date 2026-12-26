@@ -72,7 +72,7 @@ La carte vivante de ce schéma est dans le dashboard : `#/systeme` (« Comment �
 | `moli-runtime` | hub, garde, superviseur, journal, étiquettes, coffre, médias | [coeur](components/coeur.md) |
 | `moli-net` | HTTPS avec certificat épinglé, TLS public, HTTP, UPnP, mDNS, requêtes web bornées | [pilotes](components/pilotes.md) |
 | `moli-discover` | ce que le réseau annonce (mDNS, SSDP), rapproché du catalogue (`[discovery]` des manifestes, compilé dans le binaire) ; `/api/discover`, outil MCP, `moli-os discover` | [api](components/api.md) |
-| `moli-z2m`, `moli-hue`, `moli-tuya`, `moli-reolink`, `moli-sonos`, `moli-philips`, `moli-frigate`, `moli-bambu`, `moli-tapo`, `moli-igd` | pilotes natifs | [pilotes](components/pilotes.md) |
+| `moli-z2m`, `moli-hue`, `moli-tuya`, `moli-reolink`, `moli-sonos`, `moli-philips`, `moli-frigate`, `moli-bambu`, `moli-tapo`, `moli-igd`, `moli-tahoma` | pilotes natifs | [pilotes](components/pilotes.md) |
 | `moli-profile` + catalogue | moteur de profils déclaratifs (lecture **et écriture** déclarées) | [profils](components/profils.md) |
 | `moli-history` | historique SQLite, SQL en lecture seule pour agents | [historique & énergie](components/historique-energie.md) |
 | `moli-energy` | kWh et € par heure, Linky + circuits, import HA | [historique & énergie](components/historique-energie.md) |

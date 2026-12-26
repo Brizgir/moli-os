@@ -3,7 +3,8 @@
   import { t } from '../../lib/i18n.svelte.js';
   import Icon from './Icon.svelte';
 
-  /** A shutter: open, stop, close (whatever the device offers). */
+  /** A shutter: open, stop, close, its favourite position (whatever the
+   *  device offers). */
   let { id, name = null } = $props();
 
   const d = $derived(device(id));
@@ -15,6 +16,7 @@
     ['open', 'commun.volet.ouvrir'],
     ['stop', 'commun.volet.stop'],
     ['close', 'commun.volet.fermer'],
+    ['my', 'commun.volet.favorite'],
   ];
 </script>
 

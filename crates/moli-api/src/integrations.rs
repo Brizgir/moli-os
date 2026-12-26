@@ -1,5 +1,6 @@
 //! Keys a person gives Moli for an integration (the Tuya cloud project's
-//! Access ID and Secret, the Netatmo app's client ID and secret): typed in
+//! Access ID and Secret, the Netatmo app's client ID and secret, the TaHoma
+//! box's token): typed in
 //! the dashboard by a human (code), filed in Moli's encrypted store under
 //! the driver's name, never sent back. The driver, waiting for them, goes
 //! on with them.
@@ -192,9 +193,92 @@ pub(crate) async fn set_netatmo_app(
     Json(json!({ "stored": true, "instance": instance })).into_response()
 }
 
+const TAHOMA_TOKEN: &str = "token";
+
+/// Whether each TaHoma instance has its box's token filed (never the token).
+pub(crate) async fn tahoma_token(State(hub): State<Hub>) -> Response {
+    let instances: Vec<_> = instances_of(&hub, "tahoma")
+        .into_iter()
+        .map(|i| {
+            let configured = hub.secret(&i, TAHOMA_TOKEN).is_some();
+            json!({ "instance": i, "configured": configured })
+        })
+        .collect();
+    Json(json!({ "instances": instances })).into_response()
+}
+
+#[derive(Deserialize)]
+pub(crate) struct TahomaToken {
+    #[serde(default)]
+    instance: Option<String>,
+    token: String,
+}
+
+/// What a token looks like: one word, sent as such in a header.
+fn tahoma_word(value: &str) -> bool {
+    (16..=512).contains(&value.len()) && value.chars().all(|c| c.is_ascii_graphic())
+}
+
+pub(crate) async fn set_tahoma_token(
+    State(hub): State<Hub>,
+    Extension(humans): Extension<Arc<Sessions>>,
+    caller: Caller,
+    headers: HeaderMap,
+    Json(given): Json<TahomaToken>,
+) -> Response {
+    let refuse = |status: StatusCode, message: &str| {
+        (status, Json(json!({ "error": message }))).into_response()
+    };
+    if !humans.is_human(&headers, &caller.key) {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            &moli_i18n::tr!("serveur.cle.tahoma_humain"),
+        );
+    }
+    let instances = instances_of(&hub, "tahoma");
+    let instance = match given.instance.as_deref() {
+        Some(name) => InstanceId::from(name),
+        None => match instances.first() {
+            Some(i) => i.clone(),
+            None => {
+                return refuse(
+                    StatusCode::NOT_FOUND,
+                    &moli_i18n::tr!("serveur.pilote.absent", pilote = "tahoma"),
+                );
+            }
+        },
+    };
+    if !instances.contains(&instance) {
+        return refuse(
+            StatusCode::NOT_FOUND,
+            &moli_i18n::tr!("serveur.cle.tahoma_pilote_inconnu"),
+        );
+    }
+    let token = given.token.trim();
+    if !tahoma_word(token) {
+        return refuse(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            &moli_i18n::tr!("serveur.cle.tahoma_invalide"),
+        );
+    }
+    if let Err(e) = hub.store_secret(&instance, TAHOMA_TOKEN, token).await {
+        return refuse(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+    }
+    tracing::info!(%instance, "tahoma token filed from the dashboard");
+    Json(json!({ "stored": true, "instance": instance })).into_response()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tahoma_token_is_one_word() {
+        assert!(tahoma_word("0123456789abcdef0123"));
+        assert!(!tahoma_word("short"));
+        assert!(!tahoma_word("0123456789abcdef 0123"));
+        assert!(!tahoma_word("0123456789abcdef\r\nx: y"));
+    }
 
     #[test]
     fn netatmo_keys_look_like_keys() {

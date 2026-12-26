@@ -224,6 +224,10 @@ fn house_routes(humans: &Arc<session::Sessions>, options: &Options) -> Router<Hu
             get(integrations::tuya_cloud).put(integrations::set_tuya_cloud),
         )
         .route(
+            "/api/integrations/tahoma-token",
+            get(integrations::tahoma_token).put(integrations::set_tahoma_token),
+        )
+        .route(
             "/api/integrations/netatmo-app",
             get(integrations::netatmo_app).put(integrations::set_netatmo_app),
         )

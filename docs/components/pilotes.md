@@ -72,7 +72,7 @@ Le hub l'appelle quand une surface demande une image : rien n'est récupéré po
 ```toml
 [[driver]]
 id = "enceinte"         # non vide, sans ':' ni '/', unique ; réservés : core, assistant, automations
-kind = "sonos"          # z2m, hue, tuya, reolink, sonos, philips, androidtv, hisense, orange, frigate, bambu, tapo, igd, helpers, ecowitt, profile
+kind = "sonos"          # z2m, hue, tuya, tahoma, reolink, sonos, philips, androidtv, hisense, orange, frigate, bambu, tapo, igd, helpers, ecowitt, profile
 # enabled = false       # désactive l'instance sans la supprimer
 
 [driver.options]        # s'applique au [[driver]] qui précède ; clés inconnues refusées
@@ -204,6 +204,26 @@ docker exec -i homeassistant python3 - < tuya-export.py \
 - **Recherche par clé** (`src/seek.rs`, `seek = true` par défaut) : quand HA tourne sur la même machine, il tient 6666/6667 sous un autre utilisateur, donc `SO_REUSEPORT` ne partage rien et la découverte n'entend rien. Pour chaque appareil sans `ip`, Moli cherche qui écoute sur 6668 dans le /24 des appareils connus (adresses déjà prises exclues), puis demande à chaque adresse, avec la clé de l'appareil : en 3.3 un état chiffré par cette clé (`dps` lisible), en 3.4/3.5 la preuve de la négociation. Seule la bonne clé ouvre la conversation : aucune adresse n'est devinée. Au démarrage puis toutes les 15 min pour ceux qui manquent ; une paire adresse/appareil déjà essayée n'est jamais redemandée. Les capteurs Wi-Fi sur pile (portes `mcs`) n'écoutent jamais : jamais trouvés, c'est normal (ils ne parlent qu'au cloud).
 - **Pièges** : heartbeat toutes les 10 s, connexion jugée morte après 35 s de silence, reconnexion avec attente jusqu'à 5 min ; un ordre donné pendant cette attente relance aussitôt la connexion et part dès qu'elle tient (refusé « injoignable » seulement si l'appareil ne répond toujours pas, ou s'il n'a aucune adresse). Les prises ne publient la puissance que sur demande : DP 18/19/20 redemandés toutes les 30 s. Un ordre de plus de 5 s n'est jamais envoyé (« un radiateur allumé des heures plus tard est pire qu'un refus ») ; un ordre non acquitté en 5 s est signalé. Appareil sans clé : ignoré avec un avertissement (relancer l'import).
 - **Tests** : `src/protocol.rs` vérifié **octet par octet** contre pytuya (localtuya) pour les trois versions, négociation contre un appareil simulé, trames tronquées ou altérées ; `src/model.rs` (unités, échelle, écriture) ; `src/lib.rs` (fusion d'import sans clé dans le fichier) ; `src/device.rs` (jamais une version plus ancienne que celle prouvée ou que celle du fichier ; une adresse prouvée ailleurs que dans le fichier signalée une fois ; fin de minuteur d'un diffuseur sur trames fictives : arrêt envoyé, rien après une annulation par Moli ni sans `mist_mode`, et l'ordre `switch` false vu sur le fil face à un appareil simulé) ; adresse changée, avec des annonces fictives (`src/lib.rs`) : appareil reconnu par son `gwId` à l'adresse d'émission, appareil épinglé suivi seulement hors ligne et seulement si sa clé répond (un imposteur sans la clé n'est pas pris), `tuya.json` réécrit sans toucher au reste.
+
+## `tahoma` : volets Somfy TaHoma (`crates/moli-tahoma`)
+
+- **Couvre** : tout ce que la box ouvre et ferme (volets, stores, portails, portes de garage),
+  reconnu aux commandes déclarées (`open`/`close` ou `deploy`/`undeploy`), pas au modèle. Le reste
+  (lumières, capteurs, la box) est ignoré.
+- **Protocole** : API locale officielle de Somfy (« mode développeur »), HTTPS 8443,
+  `/enduser-mobile-web/1/enduserAPI`, jeton de l'appli TaHoma en `Bearer`. `GET /setup` au départ et
+  toutes les 15 min, `POST /events/register` puis `/events/{id}/fetch` chaque seconde pendant un
+  mouvement, toutes les 2 s sinon (Somfy demande une fois par seconde au plus) ; ordres par
+  `POST /exec/apply`.
+- **Découverte** : `_kizboxdev._tcp` n'est annoncé que mode développeur allumé ; `_kizbox._tcp` seul
+  = box trouvée mais fermée, le statut dit quoi faire. L'adresse est redemandée à chaque départ.
+- **Secrets** : `token` (carte Système, `PUT /api/integrations/tahoma-token`), `cert_sha256` (épinglé
+  au premier contact, avant tout envoi du jeton). Jeton refusé (`401`) : le pilote en attend un autre.
+- **Points** : `control`, `percent_control` (100 = ouvert ; la `ClosureState` de Somfy est inversée),
+  `open`, `moving`, `battery`, `battery_low`. Portails et garages : sens `control`, accord demandé.
+- **Pièges** : un `execId` n'est pas un mouvement réussi ; un `ExecutionStateChangedEvent` `FAILED`
+  sur un ordre de Moli devient un avis à la maison. L'API locale ne donne pas les pièces. Un
+  volet RTS n'a aucun état. Écrit d'après la spécification de Somfy, pas encore vu sur une vraie box.
 
 ## `reolink` : caméras Reolink (`crates/moli-reolink`)
 
@@ -858,6 +878,7 @@ ni pièce native). Il ne déplace jamais rien. Sans argument : plan à blanc ; `
 | `moonraker` | `moli-moonraker` | HTTP local 7125 | lumière, `control` (humain pour un agent) | Snapmaker U1 |
 | `tapo` | `moli-tapo` | HTTP 80 + KLAP v2 | oui : tout | pas encore (cible : Tapo L530) |
 | `igd` | `moli-igd` | UPnP IGD (SSDP + SOAP) | non | Livebox |
+| `tahoma` | `moli-tahoma` | HTTPS local, événements relevés | oui | (à confirmer sur une vraie box) |
 | `netatmo` | `moli-netatmo` | HTTPS, API cloud officielle (OAuth2) | consigne d'une pièce, retour au planning, mode de la maison, planning suivi ; plannings modifiés et créés (humain seulement) | pas encore (cible : thermostat et vannes Netatmo) |
 | `ipp` | `moli-ipp` | IPP 2.0 HTTP 631 | identifier, annuler, imprimer (tableau de bord) | Canon MG3600 |
 | `host` | `moli-host` | /proc, /sys ; WoL ; agent HTTP sortant | allumer, éteindre, veille, Claude et Codex pour le téléphone (PIN) | hôte Linux ; PC Windows avec l'agent |

@@ -961,6 +961,7 @@ const KINDS: &[&str] = &[
     "profile",
     "demo",
     "ecowitt",
+    "tahoma",
 ];
 
 /// Every enabled driver, running. The phones driver and the API share its
@@ -1070,6 +1071,7 @@ fn spawn_drivers(
     Ok((tasks, gates))
 }
 
+#[allow(clippy::too_many_lines)] // one arm per driver kind
 fn build_driver(
     config: &DriverConfig,
     data_dir: &std::path::Path,
@@ -1088,6 +1090,9 @@ fn build_driver(
             config.options.clone().try_into().with_context(context)?,
         )),
         "hue" => Arc::new(moli_hue::Hue::new(
+            config.options.clone().try_into().with_context(context)?,
+        )),
+        "tahoma" => Arc::new(moli_tahoma::Tahoma::new(
             config.options.clone().try_into().with_context(context)?,
         )),
         "igd" => Arc::new(moli_igd::Igd::new(

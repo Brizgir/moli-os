@@ -1,0 +1,31 @@
+[integration]
+id = "tahoma"
+name = "Somfy TaHoma (volets, stores, portails)"
+# Official: Somfy's local API (« developer mode »), on the box itself.
+brands = ["Somfy"]
+models = ["TaHoma switch", "TaHoma v2", "Connexoon"]
+transport = "https"
+driver = "tahoma"
+crate = "moli-tahoma"
+
+[discovery]
+# `_kizbox._tcp`: any box; `_kizboxdev._tcp`: its developer mode is on.
+mdns = ["_kizboxdev._tcp", "_kizbox._tcp"]
+ssdp = []
+ports = [8443]
+
+[needs]
+# The token comes from the TaHoma app, given by the dashboard; cert_sha256 is
+# written by the driver itself at the first contact.
+secrets = ["token"]
+vars = []
+options = []
+
+[origin]
+reused = ""
+author = "agent"
+
+# Written from Somfy's specification (docs/openapi.yaml), not captured on a
+# box. Replayed by the crate's tests (crates/moli-tahoma/src/model.rs).
+[[fixture]]
+file = "fixtures/setup.json"
