@@ -425,6 +425,8 @@
   "systeme.pages.atelier": "Hidden: it belongs to the Atelier",
   "systeme.pages.oui.chauffage": "Shown: there is connected heating",
   "systeme.pages.non.chauffage": "Hidden: no connected heating",
+  "systeme.pages.oui.volets": "Shown: there are shutters",
+  "systeme.pages.non.volets": "Hidden: no shutter",
   "systeme.pages.oui.salon": "Shown: there is a TV",
   "systeme.pages.non.salon": "Hidden: no TV",
   "systeme.pages.oui.plan": "Shown: the home has a floor plan",

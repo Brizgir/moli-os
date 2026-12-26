@@ -94,6 +94,7 @@ pub(crate) const ROOM_ICONS: &[&str] = &[
 pub(crate) const PAGES: &[&str] = &[
     "pieces",
     "chauffage",
+    "volets",
     "salon",
     "plan",
     "carte",

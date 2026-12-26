@@ -7,7 +7,7 @@
 
 /** The pages a person may show or hide, in the menu's order (the server
  *  accepts these only: `PAGES` of `crates/moli-api/src/home.rs`). */
-export const PAGE_IDS = ['pieces', 'chauffage', 'salon', 'plan', 'carte', 'cameras', 'parler', 'energie', 'solaire', 'impression', 'dehors', 'automatismes', 'infra', 'moli'];
+export const PAGE_IDS = ['pieces', 'chauffage', 'volets', 'salon', 'plan', 'carte', 'cameras', 'parler', 'energie', 'solaire', 'impression', 'dehors', 'automatismes', 'infra', 'moli'];
 
 /** What a person may choose for a page. */
 export const PAGE_CHOICES = ['auto', 'always', 'never'];
@@ -39,6 +39,7 @@ export function justified({ devices = [], kindOf = () => 'unknown', config = {},
   return {
     pieces: true,
     chauffage: any((d) => d.service && has(d, 'schedule') && d.manufacturer === 'Netatmo') || any(heatedRoom),
+    volets: any((d) => kindOf(d) === 'cover'),
     salon: !!cfg.salon || any((d) => kindOf(d) === 'tv'),
     plan: (plan?.floors?.length ?? 0) > 0,
     carte: (people?.zones?.length ?? 0) > 0 || (people?.phones?.length ?? 0) > 0,

@@ -11,6 +11,7 @@
   const NAMES = {
     pieces: 'commun.nav.pieces',
     chauffage: 'commun.nav.chauffage',
+    volets: 'commun.nav.volets',
     salon: 'commun.nav.salon',
     plan: 'commun.nav.plan',
     carte: 'commun.nav.carte',

@@ -425,6 +425,8 @@
   "systeme.pages.atelier": "Masquée : elle sert dans l’Atelier",
   "systeme.pages.oui.chauffage": "Affichée : il y a un chauffage relié",
   "systeme.pages.non.chauffage": "Masquée : pas de chauffage relié",
+  "systeme.pages.oui.volets": "Affichée : il y a des volets",
+  "systeme.pages.non.volets": "Masquée : pas de volet",
   "systeme.pages.oui.salon": "Affichée : il y a une télé",
   "systeme.pages.non.salon": "Masquée : pas de télé",
   "systeme.pages.oui.plan": "Affichée : la maison a un plan",

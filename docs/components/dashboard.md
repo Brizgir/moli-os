@@ -52,6 +52,7 @@ zones et téléphones (`/api/people`) et la voix de Moli :
 |---|---|
 | Pièces, Automatismes, Demander à Moli | toujours |
 | Chauffage | une maison Netatmo à plannings, ou une pièce chauffée (`setpoint` + `setpoint_mode`) |
+| Volets | un volet, store ou portail (`deviceKind` `cover`) ; pièce par pièce, et un ordre pour toute la maison (`lib/covers.js`) : jamais un portail, un garage ni un store, une pièce protégée en dernier |
 | Salon | une télé (`deviceKind` `tv`) ou `home.json` `salon` |
 | Plan | `data/plan.json` a au moins un étage |
 | Carte | une zone ou un téléphone déclaré |

@@ -30,6 +30,10 @@ test('each page comes back by itself with its device', () => {
   const tv = { id: 'philips:tv', points: [point('key', { access: { write: true } })] };
   assert.equal(justified({ ...facts, devices: [...house, tv] }).salon, true);
   assert.equal(justified({ ...facts, config: { salon: { tv: 'x' } } }).salon, true);
+  const shutter = { id: 'tahoma:1', points: [point('percent_control', { access: { write: true } })] };
+  const kinds = (d) => (d === shutter ? 'cover' : kindOf(d));
+  assert.equal(justified({ ...facts, kindOf: kinds }).volets, false);
+  assert.equal(justified({ ...facts, kindOf: kinds, devices: [...house, shutter] }).volets, true);
   assert.equal(justified({ ...facts, energy: { available: true } }).energie, true);
   assert.equal(justified({ ...facts, config: { energy: {} } }).energie, true);
   const panel = { id: 'x:pv', points: [point('pv_power', { semantic: 'power' })] };

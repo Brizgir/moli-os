@@ -13,6 +13,7 @@
   import Accueil from './pages/Accueil.svelte';
   import Salon from './pages/Salon.svelte';
   import Pieces from './pages/Pieces.svelte';
+  import Volets from './pages/Volets.svelte';
   import Plan from './pages/Plan.svelte';
   import Cameras from './pages/Cameras.svelte';
   import Energie from './pages/Energie.svelte';
@@ -45,6 +46,7 @@
     { path: '', label: 'commun.nav.accueil', icon: 'home' },
     { path: 'pieces', id: 'pieces', label: 'commun.nav.pieces', icon: 'light-group' },
     { path: 'chauffage', id: 'chauffage', label: 'commun.nav.chauffage', icon: 'radiator' },
+    { path: 'volets', id: 'volets', label: 'commun.nav.volets', icon: 'shutter' },
     { path: 'salon', id: 'salon', label: 'commun.nav.salon', icon: 'remote' },
     { path: 'plan', id: 'plan', label: 'commun.nav.plan', icon: 'home-roof' },
     { path: 'carte', id: 'carte', label: 'commun.nav.carte', icon: 'map' },
@@ -248,6 +250,8 @@
       {#await import('./pages/Carte.svelte') then { default: Carte }}<Carte />{/await}
     {:else if page === 'chauffage'}
       {#await import('./pages/Chauffage.svelte') then { default: Chauffage }}<Chauffage {route} />{/await}
+    {:else if page === 'volets'}
+      <Volets />
     {:else if page === 'cameras'}
       <Cameras {route} />
     {:else if page === 'parler'}
