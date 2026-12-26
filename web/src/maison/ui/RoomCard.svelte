@@ -1,5 +1,5 @@
 <script>
-  import { hub, value, act, isOn, powerKey, protectedRoom, num, nameOf, deviceKind, lampsOf, doorOpen, leak, motion, lowBattery, unpowered, isFixture, note, reachable, quiet, outletsOf, speakerState, speakerGroup, heatedRoom, deg } from '../lib/home.svelte.js';
+  import { hub, value, act, shownOn, powerKey, protectedRoom, num, nameOf, deviceKind, lampsOf, doorOpen, leak, motion, lowBattery, unpowered, isFixture, note, reachable, quiet, outletsOf, speakerState, speakerGroup, heatedRoom, deg } from '../lib/home.svelte.js';
   import { t } from '../../lib/i18n.svelte.js';
   import Icon from './Icon.svelte';
   import LightTile from './LightTile.svelte';
@@ -99,7 +99,7 @@
   function roomPower() {
     const on = !room.lit;
     for (const d of room.lights) {
-      if (isOn(d.id) === on || (on && unpowered(d.id) && !isFixture(d))) continue;
+      if (shownOn(d.id) === on || (on && unpowered(d.id) && !isFixture(d))) continue;
       const key = powerKey(d);
       if (key) act(`${d.id}/${key}`, typeof value(d.id, key) === 'string' ? (on ? 'ON' : 'OFF') : on, t(on ? 'commun.piece.label_allumer' : 'commun.piece.label_eteindre', { name: room.name }));
     }
@@ -135,7 +135,7 @@
     if (!outlets.length) return [{ d, point: null }];
     return [{ d, point: ALL, outlets }, ...outlets.map((o) => ({ d, point: o.key, name: o.name }))];
   };
-  const litCount = (outlets, id) => outlets.filter((o) => isOn(id, o.key)).length;
+  const litCount = (outlets, id) => outlets.filter((o) => shownOn(id, o.key)).length;
 
   /** The tiles: lights, then TV and speakers, then plugs. */
   const pads = $derived([
@@ -151,7 +151,7 @@
     if (!reachable(d.id)) return t('commun.piece.injoignable');
     if (outlets) return t('commun.piece.prises_allumees', { on: litCount(outlets, d.id), count: outlets.length });
     if (deviceKind(d) === 'speaker') return t(`commun.enceinte.${speakerState(d.id)}`);
-    if (!isOn(d.id, point)) return t('commun.piece.eteinte');
+    if (!shownOn(d.id, point)) return t('commun.piece.eteinte');
     const b = value(d.id, 'brightness');
     return typeof b === 'number' && fine(d) ? t('commun.pourcent', { n: Math.round(b) }) : t('commun.piece.allumee');
   }
@@ -164,17 +164,17 @@
     if (outlets) {
       // All on → all off; otherwise everything on.
       const on = litCount(outlets, d.id) < outlets.length;
-      for (const o of outlets) if (isOn(d.id, o.key) !== on) act(`${d.id}/${o.key}`, on, `${nameOf(d.id)} · ${o.name}`);
+      for (const o of outlets) if (shownOn(d.id, o.key) !== on) act(`${d.id}/${o.key}`, on, `${nameOf(d.id)} · ${o.name}`);
       return;
     }
     if (name) {
-      act(`${d.id}/${point}`, !isOn(d.id, point), `${nameOf(d.id)} · ${name}`);
+      act(`${d.id}/${point}`, !shownOn(d.id, point), `${nameOf(d.id)} · ${name}`);
       return;
     }
     const key = point ?? powerKey(d);
     if (!key) return;
     const cur = value(d.id, key);
-    act(`${d.id}/${key}`, typeof cur === 'string' ? (isOn(d.id, point) ? 'OFF' : 'ON') : !isOn(d.id, point), nameOf(d.id));
+    act(`${d.id}/${key}`, typeof cur === 'string' ? (shownOn(d.id, point) ? 'OFF' : 'ON') : !shownOn(d.id, point), nameOf(d.id));
   }
 
   // The unit's modes (as it says them) → the catalogue key of their short name.
@@ -236,7 +236,7 @@
   {#if pads.length}
     <div class="pads" class:icons>
       {#each pads as { d, point, speaker, tv, outlets, name } (`${d.id}/${point}`)}
-        {@const lit = speaker ? speakerState(d.id) === 'playing' : outlets ? litCount(outlets, d.id) > 0 : isOn(d.id, point)}
+        {@const lit = speaker ? speakerState(d.id) === 'playing' : outlets ? litCount(outlets, d.id) > 0 : shownOn(d.id, point)}
         {@const cut = unpowered(d.id) && !isFixture(d)}
         {@const more = !speaker && !point && !cut && (fine(d) || hasFan(d.id) || (isFixture(d) && d.members?.some(hasFan)))}
         {@const label = name ?? nameOf(d.id)}
@@ -279,7 +279,7 @@
   {#if room.climates.length}
     <div class="pads" class:icons>
       {#each room.climates as d (d.id)}
-        {@const on = isOn(d.id)}
+        {@const on = shownOn(d.id)}
         {@const mode = on ? (MODES[value(d.id, 'mode')] ? t(MODES[value(d.id, 'mode')]) : t('commun.piece.en_marche')) : t('commun.piece.eteinte')}
         <Tile
           icon="air-conditioner"

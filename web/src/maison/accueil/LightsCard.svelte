@@ -1,5 +1,5 @@
 <script>
-  import { isOn, roomList, lampsOf } from '../lib/home.svelte.js';
+  import { shownOn, roomList, lampsOf } from '../lib/home.svelte.js';
   import { lightTiles } from './cards.js';
   import { t } from '../../lib/i18n.svelte.js';
   import Icon from '../ui/Icon.svelte';
@@ -13,7 +13,7 @@
 
   const all = $derived(lightTiles());
   const lights = $derived(tiles ? tiles.map((id) => all.find((l) => l.id === id)).filter(Boolean) : all);
-  const litCount = $derived(lights.filter((l) => [l.id, ...(l.also ?? [])].some((i) => isOn(i))).length);
+  const litCount = $derived(lights.filter((l) => [l.id, ...(l.also ?? [])].some((i) => shownOn(i))).length);
 
   // Ambiances, room by room (the last room chosen is remembered here).
   const moodRooms = $derived(roomList().map((r) => ({ name: r.name, lamps: lampsOf(r) })).filter((r) => r.lamps.length));

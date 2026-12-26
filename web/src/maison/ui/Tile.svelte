@@ -201,7 +201,8 @@
   }
 
   .busy .disc {
-    animation: pulse 1s ease-in-out infinite;
+    /* Only when the device takes its time to answer. */
+    animation: pulse 1s ease-in-out 1.2s infinite;
   }
 
   @keyframes pulse {

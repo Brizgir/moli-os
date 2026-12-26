@@ -26,7 +26,7 @@
   import Orb from './moli/Orb.svelte';
   import { moli, loadStatus } from './lib/moli.svelte.js';
 
-  let { route } = $props();
+  let { route, going = route } = $props();
 
   // Shown only if the link stays down a few seconds (a blink is not news).
   let offline = $state(false);
@@ -78,7 +78,7 @@
   const extra = $derived(tablet ? items.filter((i) => !['', 'pieces', 'moli'].includes(i.path) && i !== fourth).slice(0, 2) : items.filter((i) => i.path === 'volets' && i !== fourth));
   const rest = $derived(items.filter((i) => !['', 'pieces', 'moli'].includes(i.path) && i !== fourth && !extra.includes(i)));
   let moreOpen = $state(false);
-  const inMore = $derived(page === 'systeme' || rest.some((i) => i.path === page));
+  const inMore = $derived(tab === 'systeme' || rest.some((i) => i.path === tab));
 
   let prefersDark = $state(false);
 
@@ -139,6 +139,8 @@
   }
 
   const page = $derived(route.split('/')[0] ?? '');
+  // The menu's: a tap lights its tab before the page is built.
+  const tab = $derived(going.split('/')[0] ?? '');
   // A tap in « Plus » goes somewhere: the sheet closes behind it. So does
   // the code sheet: an order held on another page is not what the person
   // is doing any more.
@@ -163,7 +165,7 @@
     <ul>
       {#each items as item (item.path)}
         <li>
-          <a href="#/{item.path}" class:active={page === item.path} aria-current={page === item.path ? 'page' : undefined}>
+          <a href="#/{item.path}" class:active={tab === item.path} aria-current={tab === item.path ? 'page' : undefined}>
             <span class="glyph">
               {#if item.orb}<Orb size={22} state={moli.busy ? 'thinking' : 'idle'} />{:else}<Icon name={item.icon} size={22} />{/if}
             </span>
@@ -178,7 +180,7 @@
         <span class="label">{themeName}</span>
       </button>
       <!-- The Atelier is reached from Système (its first card). -->
-      <a href="#/systeme" class:active={page === 'systeme'} aria-current={page === 'systeme' ? 'page' : undefined} title={t('commun.nav.systeme_titre')}>
+      <a href="#/systeme" class:active={tab === 'systeme'} aria-current={tab === 'systeme' ? 'page' : undefined} title={t('commun.nav.systeme_titre')}>
         <span class="glyph"><Icon name="branch" size={20} /></span>
         <span class="label">{t('commun.nav.systeme')}</span>
       </a>
@@ -188,20 +190,20 @@
   <!-- Phones and tablets: a tab bar at the bottom instead of the side menu. -->
   <nav class="tabbar" aria-label={t('commun.nav.aria')}>
     {#each tabs as item (item.path)}
-      <a href="#/{item.path}" class:active={page === item.path} aria-current={page === item.path ? 'page' : undefined}>
+      <a href="#/{item.path}" class:active={tab === item.path} aria-current={tab === item.path ? 'page' : undefined}>
         <Icon name={item.icon} size={22} /><span>{t(item.label)}</span>
       </a>
     {/each}
-    <a class="tab-moli" href="#/moli" class:active={page === 'moli'} aria-current={page === 'moli' ? 'page' : undefined} aria-label={t('commun.demander_moli')}>
+    <a class="tab-moli" href="#/moli" class:active={tab === 'moli'} aria-current={tab === 'moli' ? 'page' : undefined} aria-label={t('commun.demander_moli')}>
       <Orb size={44} state={moli.busy ? 'thinking' : 'idle'} />
     </a>
     {#if fourth}
-      <a href="#/{fourth.path}" class:active={page === fourth.path} aria-current={page === fourth.path ? 'page' : undefined}>
+      <a href="#/{fourth.path}" class:active={tab === fourth.path} aria-current={tab === fourth.path ? 'page' : undefined}>
         <Icon name={fourth.icon} size={22} /><span>{t(fourth.label)}</span>
       </a>
     {/if}
     {#each extra as item (item.path)}
-      <a href="#/{item.path}" class:active={page === item.path} aria-current={page === item.path ? 'page' : undefined}>
+      <a href="#/{item.path}" class:active={tab === item.path} aria-current={tab === item.path ? 'page' : undefined}>
         <Icon name={item.icon} size={22} /><span>{t(item.label)}</span>
       </a>
     {/each}
@@ -216,13 +218,13 @@
         <ul>
           {#each rest as item (item.path)}
             <li>
-              <a href="#/{item.path}" class:active={page === item.path} aria-current={page === item.path ? 'page' : undefined}>
+              <a href="#/{item.path}" class:active={tab === item.path} aria-current={tab === item.path ? 'page' : undefined}>
                 <Icon name={item.icon} size={22} /><span>{t(item.label)}</span>
               </a>
             </li>
           {/each}
           <li>
-            <a href="#/systeme" class:active={page === 'systeme'} aria-current={page === 'systeme' ? 'page' : undefined}>
+            <a href="#/systeme" class:active={tab === 'systeme'} aria-current={tab === 'systeme' ? 'page' : undefined}>
               <Icon name="branch" size={22} /><span>{t('commun.nav.systeme')}</span>
             </a>
           </li>

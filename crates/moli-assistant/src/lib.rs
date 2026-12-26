@@ -1808,6 +1808,7 @@ fn openai_body(ask: &claude::Ask<'_>, knobs: OpenAiKnobs) -> Json {
     body
 }
 
+#[allow(clippy::struct_excessive_bools)] // independent facts of one turn
 #[derive(Debug, Default)]
 struct Run {
     /// The model that thought.

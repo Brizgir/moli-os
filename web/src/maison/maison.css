@@ -106,6 +106,12 @@
   cursor: pointer;
 }
 
+/* Every button answers the finger at once, whatever it commands (lib/press.js). */
+.maison [data-pressed] {
+  opacity: 0.55;
+  transition: none;
+}
+
 .maison button:disabled {
   cursor: default;
 }

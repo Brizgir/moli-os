@@ -1,5 +1,5 @@
 <script>
-  import { device, isOn, pending, reachable, toggle, value, act, nameOf, setLook, note, unpowered, isFixture, powerKey } from '../lib/home.svelte.js';
+  import { device, shownOn, pending, reachable, toggle, value, act, nameOf, setLook, note, unpowered, isFixture, powerKey } from '../lib/home.svelte.js';
   import { t } from '../../lib/i18n.svelte.js';
   import Icon from './Icon.svelte';
   import LightTile from './LightTile.svelte';
@@ -16,7 +16,7 @@
 
   const d = $derived(device(id));
   const ok = $derived(reachable(id) || also.some(reachable));
-  const on = $derived((reachable(id) && isOn(id, point)) || also.some((a) => reachable(a) && isOn(a)));
+  const on = $derived((reachable(id) && shownOn(id, point)) || also.some((a) => reachable(a) && shownOn(a)));
   const busy = $derived(pending(id, point));
   const label = $derived(nameOf(id, name));
   const level = $derived(value(id, 'brightness'));
@@ -31,13 +31,11 @@
         ? t('commun.lampe.coupee')
         : !ok
           ? t('commun.lampe.injoignable')
-          : busy
-            ? '…'
-            : on
-              ? level != null && dimmable
-                ? t('commun.pourcent', { n: Math.round(level) })
-                : t('commun.lampe.allumee')
-              : t('commun.lampe.eteinte'),
+          : on
+            ? level != null && dimmable
+              ? t('commun.pourcent', { n: Math.round(level) })
+              : t('commun.lampe.allumee')
+            : t('commun.lampe.eteinte'),
   );
 
   function tap() {
