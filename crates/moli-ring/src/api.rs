@@ -21,6 +21,8 @@ pub(crate) const API_HOST: &str = "api.ring.com";
 /// The app's own API (the location's modes), as ring-client-api and
 /// python-ring-doorbell reach it today (it was `app.ring.com` before).
 pub(crate) const APP_HOST: &str = "prd-api-us.prd.rings.solutions";
+/// Where a camera is told to take an image now (ring-client-api).
+pub(crate) const SNAPS_HOST: &str = "app-snaps.ring.com";
 /// Renewed this long before Ring would refuse it.
 const MARGIN: Duration = Duration::from_secs(5 * 60);
 
@@ -267,6 +269,26 @@ impl Client {
             )));
         }
         Ok(Some(answer))
+    }
+
+    /// The call for an image taken now, ready to leave without the client:
+    /// the answer takes seconds, and the events must go on being read.
+    pub(crate) async fn image_now(
+        &mut self,
+        vault: &dyn Vault,
+        path: &str,
+    ) -> Result<(Arc<dyn Transport>, Request<Full<Bytes>>), Failure> {
+        let bearer = self.bearer(vault).await?;
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(path)
+            .header("authorization", format!("Bearer {bearer}"))
+            .header("hardware_id", self.hardware_id.as_str())
+            .header("user-agent", USER_AGENT)
+            .header("accept", "image/jpeg")
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| Failure::Other(e.into()))?;
+        Ok((Arc::clone(&self.net), request))
     }
 
     /// Moli as a client of the account, as the app opens one.

@@ -1,7 +1,7 @@
 //! Ring's push notifications, as the Ring app receives them: Moli registers
 //! as a Firebase client ([`fcm`]), tells Ring its token (`PATCH
 //! clients_api/device`, on the same « authorized client device » as the
-//! rest: the hardware id), and stays connected to Google's push server
+//! rest: the hardware id), subscribes to each camera's events, and stays connected to Google's push server
 //! ([`mcs`]). Each press or motion Ring sends is decrypted ([`crate::ece`])
 //! and handed to the driver's loop at once ([`Heard::Notified`]), which
 //! tells it under the same rules as a read event (fresh, once, never from
@@ -70,6 +70,8 @@ pub(crate) struct Push {
     pub client: Shared,
     pub vault: Arc<dyn Vault>,
     pub keep: Arc<dyn Keep>,
+    /// The doorbells and cameras whose events Ring is asked to push.
+    pub cameras: Vec<u64>,
     /// From the secret store; `None`: registered at the first attempt.
     pub credentials: Option<Credentials>,
     pub heard: mpsc::UnboundedSender<Heard>,
@@ -106,6 +108,23 @@ pub(crate) async fn tell_ring(
         .patch(&**vault, "/clients_api/device", &body)
         .await
         .map(|_| ())
+}
+
+/// Asks Ring to push each camera's presses and motions to Moli's client: the
+/// token alone brings nothing (ring-client-api does so after each token).
+async fn subscribe(client: &Shared, vault: &Arc<dyn Vault>, cameras: &[u64]) {
+    let mut refused = 0_usize;
+    for id in cameras {
+        for what in ["subscribe", "motions_subscribe"] {
+            let path = format!("/clients_api/doorbots/{id}/{what}");
+            let answer = client.lock().await.post(&**vault, &path, &json!({})).await;
+            if let Err(e) = answer {
+                refused += 1;
+                tracing::warn!(what, error = %e, "ring push: a camera's events not subscribed");
+            }
+        }
+    }
+    tracing::info!(cameras = cameras.len(), refused, "ring push subscribed");
 }
 
 /// The state of one connection attempt, kept across attempts.
@@ -183,6 +202,7 @@ impl Push {
         tell_ring(&self.client, &self.vault, &c.token)
             .await
             .map_err(|e| anyhow::anyhow!("Ring did not take the push token: {e}"))?;
+        subscribe(&self.client, &self.vault, &self.cameras).await;
         let stream = self.dial.dial().await?;
         let login = mcs::login(
             stream,
@@ -220,12 +240,12 @@ impl Push {
                             if let Some(p) = model::pushed(&content) {
                                 let _ = self.heard.send(Heard::Notified(p));
                             } else {
-                                tracing::debug!("ring push: not a press nor a motion");
+                                tracing::info!("ring push: not a press nor a motion");
                             }
                         }
                         // Firebase sometimes sends one that does not decrypt;
                         // the next ones do.
-                        Err(e) => tracing::debug!(error = %format!("{e:#}"), "ring push unreadable"),
+                        Err(e) => tracing::info!(error = %format!("{e:#}"), "ring push unreadable"),
                     }
                 }
                 _ = session.tick() => {
@@ -235,6 +255,7 @@ impl Push {
                     tell_ring(&self.client, &self.vault, &c.token)
                         .await
                         .map_err(|e| anyhow::anyhow!("Ring did not take the push token: {e}"))?;
+                    subscribe(&self.client, &self.vault, &self.cameras).await;
                 }
                 Some(Ask::Renew) = self.asks.recv() => {
                     if across.renewed.is_none_or(|t| t.elapsed() > RENEW_EVERY) {

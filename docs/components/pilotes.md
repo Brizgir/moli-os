@@ -292,6 +292,8 @@ host = "192.168.1.x"
   (`firebaseinstallations.googleapis.com`, projet de l'appli Ring `ring-17770`) puis
   enregistrement FCM (`fcmregistrations.googleapis.com` : jeton GCM, clé publique P-256, secret
   d'authentification → jeton FCM). Ring reçoit ce jeton par `PATCH clients_api/device`
+  puis Moli s'abonne à chaque caméra (`POST doorbots/<id>/subscribe` et `motions_subscribe` : sans
+  eux, Ring se dit d'accord et n'envoie rien)
   (`push_notification_token`, `pn_service = fcm`, `pn_dict_version = 2.0.0`, même `hardware_id`
   que le reste : **pas de second appareil** dans le Centre de contrôle), à la connexion et toutes
   les 12 h avec un `POST /session` (hors des États-Unis, Ring oublie le jeton d'un client au bout
@@ -314,9 +316,11 @@ host = "192.168.1.x"
   clé qui dure : `p256` (pur Rust ; `ring` n'a que des clés à usage unique), HKDF et AES-GCM par
   `ring`.
 - **Images** (`src/images.rs`, `SnapshotSource` déclaré au hub pour chaque sonnette et caméra,
-  jamais pour un carillon) : `PUT snapshots/update` (`{doorbot_ids, refresh: true}`), puis `POST
-  snapshots/timestamps` (`{doorbot_ids}` → `timestamps[].timestamp` en ms) toutes les 2 s, 5 fois
-  au plus, jusqu'à un horodatage plus récent que celui de l'image gardée, puis `GET
+  jamais pour un carillon) : `GET app-snaps.ring.com/snapshots/next/<id>
+  ?after-ms=…&extras=force` (comme ring-client-api : la caméra prend une image et la réponse
+  l'apporte, son heure dans `x-time-millis` ; 14 s au plus, sans retenir le client). Le `PUT
+  snapshots/update` d'avant ne réveillait plus la sonnette : toujours la même image. Si elle ne
+  donne rien, `POST snapshots/timestamps` (`{doorbot_ids}` → `timestamps[].timestamp`), puis `GET
   snapshots/image/<id>` (JPEG ; 404/410 : rien de disponible, l'image gardée est rendue). Jamais
   en boucle : à la demande d'une surface seulement, une par caméra à la fois (verrou du hub et
   cache du pilote), pas plus d'une demande par 60 s sur batterie (15 s sur secteur) ; entre deux,

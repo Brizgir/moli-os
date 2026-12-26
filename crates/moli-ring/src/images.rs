@@ -1,11 +1,11 @@
-//! A doorbell's or camera's last image, on demand. Ring keeps one snapshot
-//! per device on its servers; a fresh one is asked (`PUT snapshots/update`),
-//! takes a few seconds (`POST snapshots/timestamps` says when the latest
-//! was taken), then is read (`GET snapshots/image/<id>`). A device on
-//! battery wakes up for it, and gives none while it records: so one is
-//! asked seldom, only when the dashboard shows it, one at a time, and the
-//! image kept is given back with its own time, never as a new one, when
-//! Ring has nothing newer.
+//! A doorbell's or camera's image, on demand. The camera is told to take
+//! one now (`GET app-snaps.ring.com/snapshots/next/<id>?extras=force`, as
+//! ring-client-api does; `PUT snapshots/update` no longer wakes a doorbell):
+//! the answer comes with the image, seconds later. A device on battery wakes
+//! up for it, and gives none while it records: then the last one Ring has
+//! (`snapshots/timestamps`, `snapshots/image/<id>`) is given with its own
+//! time, never as a new one. So one is asked seldom, only for the dashboard
+//! or a message, one at a time.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,17 +17,17 @@ use moli_runtime::media::{Image, SnapshotSource};
 use tokio::sync::{Mutex, mpsc};
 use tokio::time::Instant;
 
-use crate::api::{Client, Failure, Vault};
+use crate::api::{Client, Failure, SNAPS_HOST, Vault};
 use crate::model::{self, RingDevice};
 
 /// On battery: no new image asked within this of the last one.
 const BATTERY_GAP: Duration = Duration::from_secs(60);
 /// On mains: the same, shorter.
 const MAINS_GAP: Duration = Duration::from_secs(15);
-/// A fresh snapshot takes a few seconds: its time is read this often…
-const WAIT: Duration = Duration::from_secs(2);
-/// …this many times at most (the dashboard waits 20 s in all).
-const TRIES: u32 = 5;
+/// The camera has this long to take one (whoever asks waits 20 s in all).
+const FORCED: Duration = Duration::from_secs(14);
+/// An image taken this long before it was asked is as good as a new one.
+const JUST_NOW: i64 = 5_000;
 
 /// The account's client, shared with the driver's loop.
 pub(crate) type Shared = Arc<Mutex<Client>>;
@@ -54,6 +54,9 @@ struct Cache {
     image: Option<(Option<i64>, Image)>,
     /// When one was last asked of Ring.
     asked: Option<Instant>,
+    /// Whether the camera then took one: if not, it may be asked again
+    /// sooner (it was recording).
+    fresh: bool,
 }
 
 impl std::fmt::Debug for Images {
@@ -87,52 +90,41 @@ impl Images {
 
     async fn take(&self) -> anyhow::Result<Image> {
         let mut cache = self.cache.lock().await;
-        let gap = if self.battery { BATTERY_GAP } else { MAINS_GAP };
+        let gap = if self.battery && cache.fresh {
+            BATTERY_GAP
+        } else {
+            MAINS_GAP
+        };
         if let (Some(asked), Some((_, image))) = (cache.asked, &cache.image)
             && asked.elapsed() < gap
         {
             return Ok(image.clone());
         }
         cache.asked = Some(Instant::now());
-        let known = cache.image.as_ref().and_then(|(at, _)| *at);
+        let since = i64::try_from(moli_core::now_ms()).unwrap_or(i64::MAX) - JUST_NOW;
+        cache.fresh = false;
+        if let Some((at, image)) = self.take_now(since).await? {
+            cache.fresh = true;
+            cache.image = Some((Some(at), image.clone()));
+            let _ = self.taken.send((self.device.clone(), at));
+            return Ok(image);
+        }
+        // It took none (recording, asleep): the last one Ring has will do.
         let ids = model::doorbot_ids(self.id);
-        // A fresh one, asked once: Ring answers in a few seconds, or not
-        // at all (recording, asleep); then the last one it has will do.
-        let mut refresh = ids.clone();
-        refresh["refresh"] = serde_json::Value::Bool(true);
-        match self
+        let answer = self
             .client
             .lock()
             .await
-            .put(&*self.vault, "/clients_api/snapshots/update", &refresh)
-            .await
-        {
-            Ok(_) => {}
+            .post(&*self.vault, "/clients_api/snapshots/timestamps", &ids)
+            .await;
+        let latest = match answer {
+            Ok(a) => model::snapshot_taken(&a, self.id),
             Err(Failure::Other(e)) => {
-                tracing::debug!(device = %self.name, error = %format!("{e:#}"), "ring snapshot update");
+                tracing::debug!(device = %self.name, error = %format!("{e:#}"), "ring snapshot time");
+                None
             }
             Err(e) => bail!("{e}"),
-        }
-        let mut latest = None;
-        for _ in 0..TRIES {
-            tokio::time::sleep(WAIT).await;
-            let answer = self
-                .client
-                .lock()
-                .await
-                .post(&*self.vault, "/clients_api/snapshots/timestamps", &ids)
-                .await;
-            match answer {
-                Ok(a) => latest = model::snapshot_taken(&a, self.id),
-                Err(Failure::Other(e)) => {
-                    tracing::debug!(device = %self.name, error = %format!("{e:#}"), "ring snapshot time");
-                }
-                Err(e) => bail!("{e}"),
-            }
-            if latest.is_some() && latest > known {
-                break;
-            }
-        }
+        };
         // Nothing newer than the image kept: it stays, with its own time.
         if let Some((Some(had), image)) = &cache.image
             && latest.is_some_and(|t| t <= *had)
@@ -164,6 +156,66 @@ impl Images {
                 Some((_, image)) => Ok(image.clone()),
                 None => bail!(moli_i18n::tr!("pilotes.ring.aucune_image")),
             },
+        }
+    }
+
+    /// An image taken since `since`, and when; `None` if the camera gave none
+    /// in time.
+    async fn take_now(&self, since: i64) -> anyhow::Result<Option<(i64, Image)>> {
+        let path = format!("/snapshots/next/{}?after-ms={since}&extras=force", self.id);
+        let ready = self
+            .client
+            .lock()
+            .await
+            .image_now(&*self.vault, &path)
+            .await;
+        let (net, request) = match ready {
+            Ok(ready) => ready,
+            Err(Failure::Other(e)) => {
+                tracing::info!(device = %self.name, error = %format!("{e:#}"), "ring: no new image");
+                return Ok(None);
+            }
+            Err(e) => bail!("{e}"),
+        };
+        let asked = Instant::now();
+        let answer = tokio::time::timeout(FORCED, net.send_full(SNAPS_HOST, request)).await;
+        let waited_ms = u64::try_from(asked.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let (status, headers, bytes) = match answer {
+            Ok(Ok(answer)) => answer,
+            Ok(Err(e)) => {
+                tracing::info!(device = %self.name, waited_ms, error = %format!("{e:#}"), "ring: no new image");
+                return Ok(None);
+            }
+            Err(_) => {
+                tracing::info!(device = %self.name, waited_ms, "ring: no new image in time");
+                return Ok(None);
+            }
+        };
+        let at = headers
+            .get("x-time-millis")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<i64>().ok());
+        match at {
+            Some(at) if status.is_success() && at >= since && bytes.starts_with(&[0xFF, 0xD8]) => {
+                tracing::info!(device = %self.name, waited_ms, "ring: new image");
+                let image = Image {
+                    content_type: "image/jpeg".into(),
+                    bytes: bytes.to_vec(),
+                    taken: Some(at),
+                };
+                Ok(Some((at, image)))
+            }
+            _ => {
+                tracing::info!(
+                    device = %self.name,
+                    waited_ms,
+                    status = status.as_u16(),
+                    size = bytes.len(),
+                    older_ms = at.map(|at| since - at),
+                    "ring: no new image"
+                );
+                Ok(None)
+            }
         }
     }
 

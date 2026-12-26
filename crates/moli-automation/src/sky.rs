@@ -172,6 +172,7 @@ mod tests {
             latitude: Some(48.85),
             longitude: Some(2.35),
             timezone: "Europe/Paris".into(),
+            ..crate::Config::default()
         })
         .unwrap()
     }

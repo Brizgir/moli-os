@@ -489,6 +489,12 @@ fn start_push(ctx: &DriverCtx, session: &Session, links: &Links) -> Pushing {
         client: Arc::clone(&session.client),
         vault: Arc::clone(&session.vault),
         keep: Arc::new(Store(ctx.secret_keeper())),
+        cameras: session
+            .tracked
+            .values()
+            .filter(|t| t.device.family != Family::Chime)
+            .map(|t| t.device.id)
+            .collect(),
         credentials: ctx.secret(PUSH).as_deref().and_then(Credentials::parse),
         heard,
         asks: asks_rx,
@@ -1236,77 +1242,85 @@ mod tests {
         assert!(!shown("ring:10000002"), "a chime has none");
         assert_eq!(text(&hub, "ring:10000001/image_at"), None);
 
-        // The first image: asked fresh, its time waited for, then read.
-        net.always("PUT /clients_api/snapshots/update", 200, "{}");
-        net.always("POST /clients_api/snapshots/timestamps", 200, &stamps(2000));
-        net.push("GET /clients_api/snapshots/image/10000001", 200, &JPEG);
+        // The camera takes one now, on the images' own host: no other call.
+        let now = i64::try_from(moli_core::now_ms()).unwrap();
+        *net.taken.lock().unwrap() = Some(now);
+        net.push("GET /snapshots/next/10000001", 200, &JPEG);
         let image = hub.camera_image(&bell).await.unwrap();
         assert_eq!(image.bytes, JPEG);
         assert_eq!(image.content_type, "image/jpeg");
+        assert_eq!(image.taken, Some(now));
         settle().await;
-        assert_eq!(
-            text(&hub, "ring:10000001/image_at").as_deref(),
-            Some("1970-01-01T00:00:02Z")
-        );
-        assert_eq!(snapshot_calls(&net), 3, "update, one time, the image");
-        let (_, _, body) = net.asked(net.calls().len() - 3);
-        assert_eq!(
-            body,
-            serde_json::json!({ "doorbot_ids": [10_000_001], "refresh": true })
-        );
+        let first = text(&hub, "ring:10000001/image_at").unwrap();
+        assert_eq!(snapshot_calls(&net), 1);
+        let n = net.calls().len() - 1;
+        assert_eq!(net.host(n), api::SNAPS_HOST);
+        let (path, headers, _) = net.asked(n);
+        assert!(path.contains("after-ms=") && path.ends_with("extras=force"));
+        assert_eq!(headers["accept"], "image/jpeg");
+        assert!(headers.contains_key("authorization"));
 
         // Half a minute later: the same image, nothing asked of Ring (the
         // doorbell is on battery).
         a_real_second();
         tokio::time::advance(Duration::from_secs(30)).await;
         assert_eq!(hub.camera_image(&bell).await.unwrap().bytes, JPEG);
-        assert_eq!(snapshot_calls(&net), 3);
+        assert_eq!(snapshot_calls(&net), 1);
 
-        // A minute later: Ring gives back the same time → the image kept,
-        // not read again, its time unchanged.
+        // A minute later the camera records: none, and Ring has nothing
+        // newer → the image kept, not read again, its time unchanged.
         a_real_second();
         tokio::time::advance(Duration::from_secs(61)).await;
-        assert_eq!(hub.camera_image(&bell).await.unwrap().bytes, JPEG);
-        assert_eq!(snapshot_calls(&net), 3 + 1 + 5, "asked, waited five times");
-        settle().await;
+        net.push("GET /snapshots/next/10000001", 404, b"");
+        net.always("POST /clients_api/snapshots/timestamps", 200, &stamps(now));
+        let image = hub.camera_image(&bell).await.unwrap();
         assert_eq!(
-            text(&hub, "ring:10000001/image_at").as_deref(),
-            Some("1970-01-01T00:00:02Z")
+            (image.bytes.as_slice(), image.taken),
+            (&JPEG[..], Some(now))
         );
+        assert_eq!(snapshot_calls(&net), 1 + 2);
+        settle().await;
+        assert_eq!(text(&hub, "ring:10000001/image_at"), Some(first.clone()));
 
-        // A newer time but no image there (recording): the image kept.
+        // It took none: asked again after 15 s. An image older than the
+        // call does not pass for a new one either.
         a_real_second();
-        tokio::time::advance(Duration::from_secs(61)).await;
+        tokio::time::advance(Duration::from_secs(16)).await;
+        *net.taken.lock().unwrap() = Some(now - 600_000);
+        net.push("GET /snapshots/next/10000001", 200, &[0xFF, 0xD8, 0x00]);
+        assert_eq!(hub.camera_image(&bell).await.unwrap().bytes, JPEG);
+        assert_eq!(snapshot_calls(&net), 3 + 2);
+
+        // Ring has a newer one meanwhile, but no image there: the one kept.
+        a_real_second();
+        tokio::time::advance(Duration::from_secs(16)).await;
+        net.push("GET /snapshots/next/10000001", 404, b"");
         net.push(
             "POST /clients_api/snapshots/timestamps",
             200,
-            stamps(3000).as_bytes(),
+            stamps(now + 1000).as_bytes(),
         );
         net.push("GET /clients_api/snapshots/image/10000001", 404, b"");
         assert_eq!(hub.camera_image(&bell).await.unwrap().bytes, JPEG);
-        assert_eq!(snapshot_calls(&net), 9 + 3);
         settle().await;
-        assert_eq!(
-            text(&hub, "ring:10000001/image_at").as_deref(),
-            Some("1970-01-01T00:00:02Z")
-        );
+        assert_eq!(text(&hub, "ring:10000001/image_at"), Some(first.clone()));
 
-        // A newer image: shown, with its time.
+        // Then it can be read: shown, with its time.
         a_real_second();
-        tokio::time::advance(Duration::from_secs(61)).await;
+        tokio::time::advance(Duration::from_secs(16)).await;
         let newer = [0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43];
+        net.push("GET /snapshots/next/10000001", 404, b"");
         net.push(
             "POST /clients_api/snapshots/timestamps",
             200,
-            stamps(4000).as_bytes(),
+            stamps(now + 2000).as_bytes(),
         );
         net.push("GET /clients_api/snapshots/image/10000001", 200, &newer);
-        assert_eq!(hub.camera_image(&bell).await.unwrap().bytes, newer);
+        let image = hub.camera_image(&bell).await.unwrap();
+        assert_eq!(image.bytes, newer);
+        assert_eq!(image.taken, Some(now + 2000));
         settle().await;
-        assert_eq!(
-            text(&hub, "ring:10000001/image_at").as_deref(),
-            Some("1970-01-01T00:00:04Z")
-        );
+        assert_ne!(text(&hub, "ring:10000001/image_at"), Some(first));
         cancel.cancel();
         let _ = std::fs::remove_file(&vault);
     }
@@ -1584,6 +1598,7 @@ mod tests {
         let net = replay();
         net.always_bytes("/checkin", 200, &fcm::tests::checkin_answer(41, 42));
         net.always("PATCH /clients_api/device", 200, "{}");
+        net.always("POST /clients_api/doorbots/", 204, "");
         let push = fcm::tests::credentials();
         let (client, mut server) = tokio::io::duplex(64 * 1024);
         let dial = Arc::new(Pipe(std::sync::Mutex::new(Some(client))));
@@ -1616,6 +1631,19 @@ mod tests {
         assert_eq!(headers["hardware_id"], "hw-test");
         assert_eq!(body["device"]["push_notification_token"], "fake-fcm-token");
         assert_eq!(body["device"]["metadata"]["pn_service"], "fcm");
+        // Then asked for the doorbell's presses and motions (a chime has none).
+        let asked: Vec<&str> = calls[told..]
+            .iter()
+            .filter(|(m, p)| m == "POST" && p.contains("subscribe"))
+            .map(|(_, p)| p.as_str())
+            .collect();
+        assert_eq!(
+            asked,
+            [
+                "/clients_api/doorbots/10000001/subscribe",
+                "/clients_api/doorbots/10000001/motions_subscribe",
+            ]
+        );
         assert!(
             !calls.iter().any(|(_, p)| p.contains("register")),
             "{calls:?}"
@@ -1688,6 +1716,7 @@ mod tests {
             r#"{"token":"fake-fcm-new"}"#,
         );
         net.always("PATCH /clients_api/device", 200, "{}");
+        net.always("POST /clients_api/doorbots/", 204, "");
         let (client, mut server) = tokio::io::duplex(64 * 1024);
         let dial = Arc::new(Pipe(std::sync::Mutex::new(Some(client))));
         let (hub, instance, cancel, vault) = start_with(

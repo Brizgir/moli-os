@@ -1,6 +1,7 @@
 //! The engine against a real hub and a fake driver: a switch and a lamp.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use moli_automation::{
@@ -122,7 +123,12 @@ async fn setup_with_options(options: HubOptions) -> (Hub, Automations, Cancellat
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    let (autos, _task) = Automations::start(&hub, Config::default(), None, cancel.clone())
+    let config = Config {
+        // Past the second during which the hub shares one image.
+        image_again: [Duration::from_millis(1100); 2],
+        ..Config::default()
+    };
+    let (autos, _task) = Automations::start(&hub, config, None, cancel.clone())
         .await
         .unwrap();
     (hub, autos, cancel)
@@ -851,8 +857,10 @@ async fn a_proposal_about_a_changed_automation_is_dropped() {
 #[derive(Debug)]
 struct CameraAndPhone {
     broken: bool,
-    /// A doorbell on battery: its image comes this late, taken long before.
+    /// A doorbell on battery: its image comes this late.
     slow: Option<Duration>,
+    /// So many times it has only an old image to give.
+    old: usize,
     room: &'static str,
 }
 
@@ -860,6 +868,8 @@ struct CameraAndPhone {
 struct Lens {
     broken: bool,
     slow: Option<Duration>,
+    old: usize,
+    calls: AtomicUsize,
 }
 
 impl moli_runtime::media::SnapshotSource for Lens {
@@ -872,7 +882,8 @@ impl moli_runtime::media::SnapshotSource for Lens {
             Ok(moli_runtime::media::Image {
                 content_type: "image/jpeg".into(),
                 bytes: vec![0xFF, 0xD8, 0xFF, 0xD9],
-                taken: self.slow.map(|_| 1_700_000_000_000),
+                taken: (self.calls.fetch_add(1, Ordering::Relaxed) < self.old)
+                    .then_some(1_700_000_000_000),
             })
         })
     }
@@ -902,6 +913,8 @@ impl Driver for CameraAndPhone {
                 Arc::new(Lens {
                     broken: self.broken,
                     slow: self.slow,
+                    old: self.old,
+                    calls: AtomicUsize::new(0),
                 }) as Arc<dyn moli_runtime::media::SnapshotSource>,
             );
             ctx.upsert_device(Device {
@@ -979,13 +992,14 @@ async fn with_camera(broken: bool) -> (Hub, Automations, CancellationToken) {
 
 /// The door camera in `room` ("Chambre" is protected).
 async fn camera_in(room: &'static str, broken: bool) -> (Hub, Automations, CancellationToken) {
-    camera(room, broken, None).await
+    camera(room, broken, None, 0).await
 }
 
 async fn camera(
     room: &'static str,
     broken: bool,
     slow: Option<Duration>,
+    old: usize,
 ) -> (Hub, Automations, CancellationToken) {
     let (hub, autos, cancel) = setup_with_options(HubOptions {
         guard: moli_runtime::guard::GuardPolicy {
@@ -999,7 +1013,12 @@ async fn camera(
     spawn_driver(
         &hub,
         InstanceId::from("maison"),
-        Arc::new(CameraAndPhone { broken, slow, room }),
+        Arc::new(CameraAndPhone {
+            broken,
+            slow,
+            old,
+            room,
+        }),
         cancel.clone(),
     );
     for _ in 0..200 {
@@ -1067,11 +1086,10 @@ async fn a_camera_that_does_not_answer_never_keeps_the_text_from_leaving() {
     );
 }
 
-/// A doorbell on battery takes seconds to give an image: on Telegram the text
-/// leaves at once, the image follows and says when it was taken.
-#[tokio::test]
-async fn a_late_image_follows_its_text_on_telegram() {
-    let (hub, autos, _c) = camera("Entrée", false, Some(Duration::from_secs(3))).await;
+/// What the door's camera sent on Telegram: its text at once, then what
+/// followed, for a camera that has `old` old images to give first.
+async fn on_telegram(slow: Option<Duration>, old: usize) -> (String, String) {
+    let (hub, autos, _c) = camera("Entrée", false, slow, old).await;
     let mut graph = with_the_door("maison:porte");
     graph["nodes"][1]["channels"] = serde_json::json!(["telegram"]);
     let a = approved(&autos, graph).await;
@@ -1087,19 +1105,41 @@ async fn a_late_image_follows_its_text_on_telegram() {
             other => panic!("{other:?}"),
         }
     };
-    assert_eq!(sent(), "Porte\nOn sonne", "the text did not wait");
+    let first = sent();
     let step = run.steps.iter().find(|s| s.node == "n").unwrap();
     assert_eq!(step.status, StepStatus::Done);
     assert!(step.detail.as_deref().unwrap().contains("suit"));
-    for _ in 0..500 {
-        if sent().contains("image/jpeg") {
+    for _ in 0..700 {
+        if sent() != first {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    let late = sent();
-    assert!(late.starts_with("Porte\nImage d'un autre jour"), "{late}");
-    assert!(late.ends_with("[image/jpeg 4]"), "{late}");
+    (first, sent())
+}
+
+/// A doorbell on battery takes seconds to give an image: on Telegram the text
+/// leaves at once, the image follows.
+#[tokio::test]
+async fn a_late_image_follows_its_text_on_telegram() {
+    let (first, then) = on_telegram(Some(Duration::from_secs(3)), 0).await;
+    assert_eq!(first, "Porte\nOn sonne", "the text did not wait");
+    assert_eq!(then, "Porte [image/jpeg 4]");
+}
+
+/// It records, and has only the last alert's image: a new one is asked again.
+#[tokio::test]
+async fn an_old_image_is_not_sent_again_a_new_one_is_awaited() {
+    let (first, then) = on_telegram(None, 1).await;
+    assert_eq!(first, "Porte\nOn sonne");
+    assert_eq!(then, "Porte [image/jpeg 4]");
+}
+
+#[tokio::test]
+async fn a_camera_without_a_new_image_says_so() {
+    let (first, then) = on_telegram(None, 9).await;
+    assert_eq!(first, "Porte\nOn sonne");
+    assert_eq!(then, "Porte\nLa caméra n'a pas donné de nouvelle photo.");
 }
 
 /// A protected room's camera: refused at the check, so nobody approves it.

@@ -42,16 +42,17 @@ pas encore tourné contre les serveurs Ring. Au premier essai, lancer Moli avec
   montre, c'est ici qu'il faut regarder (forme de la réponse).
 - La santé (`doorbots|chimes/<id>/health`, notée `ring health` si elle échoue) : sans elle,
   `wifi_signal` reste vide, le reste marche.
-- Les images (`ring snapshot update`, `ring snapshot time` en debug) : `PUT snapshots/update`
-  puis `POST snapshots/timestamps` jusqu'à un horodatage plus récent, puis `GET
-  snapshots/image/<id>` (404/410 = rien de disponible, l'image gardée reste). Si l'onglet
-  Caméras reste vide, c'est ici qu'il faut regarder.
+- Les images (`ring: new image`, `ring: no new image`, avec l'attente) : `GET
+  app-snaps.ring.com/snapshots/next/<id>?after-ms=…&extras=force` fait prendre une image à la
+  caméra et la rend, son heure dans l'en-tête `x-time-millis`. Rien (elle filme, elle dort) :
+  `POST snapshots/timestamps` puis `GET snapshots/image/<id>`, la dernière que Ring a. Si les
+  images ne changent plus, c'est ici qu'il faut regarder.
 - Le mode (`ring location`, `ring mode`) : `GET/POST prd-api-us.prd.rings.solutions/api/v1/mode/
   location/<lieu>` (l'hôte de l'appli, `app.ring.com` autrefois). Sans réponse, pas d'appareil
   « Surveillance Ring » ; `readOnly` (alarme Ring) : lu, jamais changé.
 - `status = slow_down` : Ring a répondu 429, le pilote attend 10 min avant de reprendre.
 - Les alertes instantanées (`ring push …`) : `ring push registered` (une fois, au premier
-  démarrage), `ring push connected`, puis `ring instant alerts active=true`. `ring push down` dit
+  démarrage), `ring push subscribed` (`refused` doit être 0), `ring push connected`, puis `ring instant alerts active=true`. `ring push down` dit
   pourquoi : `GCM check-in`, `GCM registration refused`, `Firebase installation`, `FCM
   registration` (Google), `Ring did not take the push token` (le `PATCH clients_api/device`),
   `cannot reach mtalk.google.com:5228` (port bloqué). En repli, rien ne casse : le sondage

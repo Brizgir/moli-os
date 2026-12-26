@@ -86,8 +86,8 @@ Chaque sonnette et caméra apparaît dans l'onglet Caméras, et la sonnette sur 
 dernière image que Ring en a. Une image fraîche se demande à Ring et prend quelques secondes ;
 une caméra sur batterie se réveille pour ça, et n'en donne pas pendant qu'elle enregistre. Moli
 ménage la batterie et les quotas de Ring : une image n'est demandée que quand le tableau de bord
-l'affiche (jamais en boucle), une seule à la fois par caméra, pas plus d'une par minute sur
-batterie (quinze secondes sur secteur) ; entre deux, l'image gardée est montrée avec **son**
+l'affiche ou qu'un message la joint (jamais en boucle), une seule à la fois par caméra, pas plus d'une par minute sur
+batterie (quinze secondes sur secteur, ou si elle n'a rien donné) ; entre deux, l'image gardée est montrée avec **son**
 horodatage (`image_at`), jamais présentée comme neuve si Ring redonne la même. Une caméra dans
 une pièce protégée reste réservée à une personne (le code de la maison), comme les autres.
 

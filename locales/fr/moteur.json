@@ -211,6 +211,7 @@
   "moteur.verif.image_protegee": "{camera} est dans « {piece} », protégée : son image ne quitte jamais la maison.",
   "moteur.canal.image_protegee": "caméra dans « {piece} », protégée",
   "moteur.canal.image_suit": "l'image de {camera} suit",
+  "moteur.canal.pas_de_nouvelle": "La caméra n'a pas donné de nouvelle photo.",
   "moteur.canal.image_prise": "Image prise à {heure}, avant l'alerte.",
   "moteur.canal.image_ancienne": "Image d'un autre jour, prise à {heure}."
 }

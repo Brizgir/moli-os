@@ -48,6 +48,14 @@ pub struct Config {
     pub longitude: Option<f64>,
     #[serde(default = "default_timezone")]
     pub timezone: String,
+    /// A camera that had only an old image for a message is asked again
+    /// after these waits (a doorbell records meanwhile). Not a setting.
+    #[serde(skip, default = "default_image_again")]
+    pub image_again: [std::time::Duration; 2],
+}
+
+fn default_image_again() -> [std::time::Duration; 2] {
+    [15, 25].map(std::time::Duration::from_secs)
 }
 
 fn default_timezone() -> String {
@@ -60,6 +68,7 @@ impl Default for Config {
             latitude: None,
             longitude: None,
             timezone: default_timezone(),
+            image_again: default_image_again(),
         }
     }
 }

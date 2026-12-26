@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use http::{Request, StatusCode};
+use http::{HeaderMap, Request, StatusCode};
 use http_body_util::Full;
 use moli_net::Body as Bytes;
 use moli_runtime::BoxFuture;
@@ -13,23 +13,37 @@ const LIMIT: Duration = Duration::from_secs(20);
 const MAX_BODY: usize = 4 * 1024 * 1024;
 
 pub(crate) trait Transport: Send + Sync {
+    /// The answer with its headers (an image's time is in them).
+    fn send_full<'a>(
+        &'a self,
+        host: &'a str,
+        request: Request<Full<Bytes>>,
+    ) -> BoxFuture<'a, anyhow::Result<(StatusCode, HeaderMap, Bytes)>>;
+
     fn send<'a>(
         &'a self,
         host: &'a str,
         request: Request<Full<Bytes>>,
-    ) -> BoxFuture<'a, anyhow::Result<(StatusCode, Bytes)>>;
+    ) -> BoxFuture<'a, anyhow::Result<(StatusCode, Bytes)>> {
+        Box::pin(async move {
+            let (status, _, body) = self.send_full(host, request).await?;
+            Ok((status, body))
+        })
+    }
 }
 
 /// The real thing.
 pub(crate) struct Web;
 
 impl Transport for Web {
-    fn send<'a>(
+    fn send_full<'a>(
         &'a self,
         host: &'a str,
         request: Request<Full<Bytes>>,
-    ) -> BoxFuture<'a, anyhow::Result<(StatusCode, Bytes)>> {
-        Box::pin(moli_net::web(host, 443, true, request, LIMIT, MAX_BODY))
+    ) -> BoxFuture<'a, anyhow::Result<(StatusCode, HeaderMap, Bytes)>> {
+        Box::pin(moli_net::web_with_headers(
+            host, 443, true, request, LIMIT, MAX_BODY,
+        ))
     }
 }
 
@@ -66,6 +80,8 @@ pub(crate) mod replay {
         /// Answers never used up (a poll that goes on), after the queue.
         sticky: Mutex<Vec<(&'static str, u16, Vec<u8>)>>,
         pub asked: Mutex<Vec<Asked>>,
+        /// `x-time-millis` of the answers: when an image was taken.
+        pub taken: Mutex<Option<i64>>,
     }
 
     impl Replay {
@@ -151,11 +167,11 @@ pub(crate) mod replay {
     }
 
     impl Transport for Replay {
-        fn send<'a>(
+        fn send_full<'a>(
             &'a self,
             host: &'a str,
             request: Request<Full<Bytes>>,
-        ) -> BoxFuture<'a, anyhow::Result<(StatusCode, Bytes)>> {
+        ) -> BoxFuture<'a, anyhow::Result<(StatusCode, HeaderMap, Bytes)>> {
             Box::pin(async move {
                 let (parts, body) = request.into_parts();
                 let body = body.collect().await?.to_bytes();
@@ -193,7 +209,11 @@ pub(crate) mod replay {
                     body: serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
                     raw: body.to_vec(),
                 });
-                Ok((StatusCode::from_u16(status)?, Bytes::from(answer)))
+                let mut headers = HeaderMap::new();
+                if let Some(at) = *self.taken.lock().unwrap() {
+                    headers.insert("x-time-millis", at.to_string().parse()?);
+                }
+                Ok((StatusCode::from_u16(status)?, headers, Bytes::from(answer)))
             })
         }
     }

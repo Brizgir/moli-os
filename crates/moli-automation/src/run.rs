@@ -745,17 +745,17 @@ async fn joined(
     } else {
         SNAPSHOT_WAIT
     };
+    let asked = jiff::Timestamp::now().as_millisecond();
     let why = match (snapshot(autos, camera, wait).await, late) {
+        // An old one is no news: a new one is asked for, and follows.
+        (Snapshot::Here(image), Some(chats)) if is_old(&image, asked) => {
+            let coming = tokio::spawn(async move { Ok(Arc::unwrap_or_clone(image)) });
+            follows(autos, a, camera, heading, chats, coming, asked);
+            return (None, Some(tr!("moteur.canal.image_suit", camera = camera)));
+        }
         (Snapshot::Here(image), _) => return (Some(image), None),
         (Snapshot::Late(coming), Some(chats)) => {
-            tokio::spawn(follow(
-                autos.clone(),
-                a.name.clone(),
-                heading.to_owned(),
-                chats.to_vec(),
-                DeviceId::from(camera),
-                coming,
-            ));
+            follows(autos, a, camera, heading, chats, coming, asked);
             return (None, Some(tr!("moteur.canal.image_suit", camera = camera)));
         }
         (Snapshot::Late(_), None) => tr!("moteur.canal.image_trop_lente"),
@@ -763,6 +763,32 @@ async fn joined(
     };
     let note = tr!("moteur.canal.sans_image", camera = camera, erreur = why);
     (None, Some(note))
+}
+
+/// Leaves [`follow`] to send the image that is still to come.
+fn follows(
+    autos: &Automations,
+    a: &Automation,
+    camera: &str,
+    heading: &str,
+    chats: &[PointId],
+    coming: Coming,
+    asked: i64,
+) {
+    tokio::spawn(follow(
+        autos.clone(),
+        a.name.clone(),
+        heading.to_owned(),
+        chats.to_vec(),
+        DeviceId::from(camera),
+        coming,
+        asked,
+    ));
+}
+
+/// Whether an image was taken long before the message that asked for it.
+fn is_old(image: &Image, asked: i64) -> bool {
+    image.taken.is_some_and(|taken| asked - taken >= OLD_IMAGE)
 }
 
 /// An image being fetched.
@@ -834,7 +860,9 @@ fn taken_before(autos: &Automations, image: &Image) -> Option<String> {
 }
 
 /// The image that came after its text, sent alone to the same chats (the
-/// hub gives up on a camera by itself after 20 s).
+/// hub gives up on a camera by itself after 20 s). An image from before the
+/// message is not sent again and again: the camera is asked for a new one,
+/// and the chats are told if it gave none.
 async fn follow(
     autos: Automations,
     actor: String,
@@ -842,8 +870,20 @@ async fn follow(
     messengers: Vec<PointId>,
     camera: DeviceId,
     coming: Coming,
+    asked: i64,
 ) {
-    let image = match fetched(coming.await) {
+    let mut got = fetched(coming.await);
+    for wait in autos.0.config.image_again {
+        if got.as_ref().is_ok_and(|image| !is_old(image, asked)) {
+            break;
+        }
+        tokio::time::sleep(wait).await;
+        if autos.0.hub.protected_room(&camera).is_some() {
+            return;
+        }
+        got = fetched(Ok(autos.0.hub.camera_image(&camera).await));
+    }
+    let image = match got {
         Ok(image) => image,
         Err(why) => {
             tracing::warn!(camera = %camera, why, "notify: the image never came");
@@ -854,23 +894,25 @@ async fn follow(
     if autos.0.hub.protected_room(&camera).is_some() {
         return;
     }
-    let text = match taken_before(&autos, &image) {
-        Some(when) => format!("{heading}\n{when}"),
-        None => heading,
+    let old = is_old(&image, asked);
+    if old {
+        tracing::warn!(camera = %camera, "notify: the camera gave no new image");
+    }
+    let text = if old {
+        format!("{heading}\n{}", tr!("moteur.canal.pas_de_nouvelle"))
+    } else {
+        heading
     };
     for point in messengers {
         let value = Value::Text(text.clone().into());
-        let sent = autos
-            .0
-            .hub
-            .command_with_image(
-                &point,
-                value,
-                Origin::Automation,
-                Some(actor.clone()),
-                Arc::clone(&image),
-            )
-            .await;
+        let hub = &autos.0.hub;
+        let by = Some(actor.clone());
+        let sent = if old {
+            hub.command(&point, value, Origin::Automation, by).await
+        } else {
+            hub.command_with_image(&point, value, Origin::Automation, by, Arc::clone(&image))
+                .await
+        };
         if let Err(e) = sent {
             tracing::warn!(point = %point, error = %e, "notify: late image not sent");
         }
