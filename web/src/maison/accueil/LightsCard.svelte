@@ -131,5 +131,11 @@
     .tiles {
       grid-template-columns: 1fr 1fr;
     }
+
+    .rooms {
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
   }
 </style>

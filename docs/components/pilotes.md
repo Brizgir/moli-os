@@ -880,7 +880,7 @@ ni pièce native). Il ne déplace jamais rien. Sans argument : plan à blanc ; `
 | `moonraker` | `moli-moonraker` | HTTP local 7125 | lumière, `control` (humain pour un agent) | Snapmaker U1 |
 | `tapo` | `moli-tapo` | HTTP 80 + KLAP v2 | oui : tout | pas encore (cible : Tapo L530) |
 | `igd` | `moli-igd` | UPnP IGD (SSDP + SOAP) | non | Livebox |
-| `tahoma` | `moli-tahoma` | HTTPS local, événements relevés | oui | box TaHoma, volets io (lecture) |
+| `tahoma` | `moli-tahoma` | HTTPS local, événements relevés | oui | box TaHoma, volets io (lecture et ordres) |
 | `netatmo` | `moli-netatmo` | HTTPS, API cloud officielle (OAuth2) | consigne d'une pièce, retour au planning, mode de la maison, planning suivi ; plannings modifiés et créés (humain seulement) | pas encore (cible : thermostat et vannes Netatmo) |
 | `ipp` | `moli-ipp` | IPP 2.0 HTTP 631 | identifier, annuler, imprimer (tableau de bord) | Canon MG3600 |
 | `host` | `moli-host` | /proc, /sys ; WoL ; agent HTTP sortant | allumer, éteindre, veille, Claude et Codex pour le téléphone (PIN) | hôte Linux ; PC Windows avec l'agent |

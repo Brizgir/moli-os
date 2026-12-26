@@ -40,7 +40,8 @@
 
 <style>
   /* In a row of tools (Pièces), the strip shrinks and scrolls rather than
-     widening the page. */
+     widening the page. On a phone it takes the row and wraps: a filter kept
+     from another day hides devices, so the one that is on must be seen. */
   .filters {
     display: flex;
     flex: 1 1 220px;
@@ -53,6 +54,14 @@
 
   .filters::-webkit-scrollbar {
     display: none;
+  }
+
+  @media (max-width: 767.98px) {
+    .filters {
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
   }
 
   button {

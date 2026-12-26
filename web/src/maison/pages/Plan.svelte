@@ -1135,6 +1135,12 @@
     overflow-x: auto;
   }
 
+  @media (max-width: 767.98px) {
+    .floors {
+      flex-wrap: wrap;
+    }
+  }
+
   .floors button {
     padding: 7px 14px;
     border-radius: 999px;

@@ -31,7 +31,8 @@ Le flux SSE `/api/events` est ouvert **une seule fois** et partagé (`web/src/li
 Navigation (refonte d'octobre 2026, maquette `docs/design/maquette-2026-10/`) : menu latéral
 avec le nom de chaque page sur grand écran (≥ 1180 px), et en dessous (téléphone et tablette)
 une **barre d'onglets en bas** : Accueil, Pièces, Moli au centre, Chauffage (ou la page
-suivante du menu s'il n'y en a pas), sur tablette (768 à 1179 px) deux pages de plus, puis
+suivante du menu s'il n'y en a pas), Volets si la maison en a (sur téléphone), sur tablette
+(768 à 1179 px) deux pages de plus, puis
 **Plus** (une feuille avec le reste du menu, Système, Atelier et le thème ; cibles ≥ 44 px).
 Pied du menu : thème, Système. L'Atelier s'ouvre depuis Système (sa première carte). Moli se
 demande depuis le menu ou le milieu de la barre (plus de bulle flottante). Sur toutes les

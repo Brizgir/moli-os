@@ -186,6 +186,16 @@
     min-width: 0;
   }
 
+  @media (max-width: 767.98px) {
+    .bar {
+      justify-content: space-between;
+    }
+
+    .bar > :global(.filters:first-child) {
+      flex: 1 0 100%;
+    }
+  }
+
   .new-room {
     display: inline-flex;
     align-items: center;

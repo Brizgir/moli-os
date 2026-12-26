@@ -69,12 +69,13 @@
   );
 
   // The phone's tab bar: home, rooms, Moli in the middle, the heating (or
-  // the next page the house has), and « Plus » for the rest of the menu.
+  // the next page the house has), the shutters if there are any (a daily
+  // gesture), and « Plus » for the rest of the menu.
   const fourth = $derived(items.find((i) => i.path === 'chauffage') ?? items.find((i) => !['', 'pieces', 'moli'].includes(i.path)) ?? null);
   const tabs = $derived(['', 'pieces'].map((p) => items.find((i) => i.path === p)).filter(Boolean));
   // A tablet has the same bar, wider: two more pages before « Plus ».
   let tablet = $state(false);
-  const extra = $derived(tablet ? items.filter((i) => !['', 'pieces', 'moli'].includes(i.path) && i !== fourth).slice(0, 2) : []);
+  const extra = $derived(tablet ? items.filter((i) => !['', 'pieces', 'moli'].includes(i.path) && i !== fourth).slice(0, 2) : items.filter((i) => i.path === 'volets' && i !== fourth));
   const rest = $derived(items.filter((i) => !['', 'pieces', 'moli'].includes(i.path) && i !== fourth && !extra.includes(i)));
   let moreOpen = $state(false);
   const inMore = $derived(page === 'systeme' || rest.some((i) => i.path === page));
@@ -604,6 +605,20 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    /* Six tabs on a phone: their names must still fit whole. */
+    @media (max-width: 767.98px) {
+      .tabbar {
+        gap: 0;
+        padding: var(--sp-2) 4px;
+      }
+
+      .tabbar a,
+      .tabbar button {
+        padding: 0;
+        font-size: 10.5px;
+      }
     }
 
     .tabbar .active {
