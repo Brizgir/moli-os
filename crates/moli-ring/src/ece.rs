@@ -12,7 +12,7 @@
 use std::fmt::Write as _;
 
 use anyhow::{Context as _, bail};
-use p256::elliptic_curve::sec1::ToEncodedPoint as _;
+use p256::elliptic_curve::sec1::ToSec1Point as _;
 use p256::{PublicKey, SecretKey};
 use ring::aead::{AES_128_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use ring::hkdf;
@@ -67,7 +67,7 @@ impl Keys {
             SecretKey::from_slice(private).map_err(|_| anyhow::anyhow!("not a private key"))?;
         let public = secret
             .public_key()
-            .to_encoded_point(false)
+            .to_sec1_point(false)
             .as_bytes()
             .to_vec();
         let auth = auth.try_into().context("authentication secret")?;
@@ -95,7 +95,7 @@ impl Keys {
         let sender = PublicKey::from_sec1_bytes(sender)
             .map_err(|_| anyhow::anyhow!("not a public key (sender)"))?;
         let shared = (sender.to_projective() * *self.secret.to_nonzero_scalar()).to_affine();
-        let point = shared.to_encoded_point(false);
+        let point = shared.to_sec1_point(false);
         Ok(point.x().context("shared point at infinity")?.to_vec())
     }
 }

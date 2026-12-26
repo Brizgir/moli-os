@@ -22,6 +22,7 @@ ignore = [
     # rustls-pemfile also comes only with rumqttc, for certificate files Moli never gives it
     # (the TLS config is built by moli-net). Unmaintained, not vulnerable.
     { id = "RUSTSEC-2023-0071", reason = "rsa 0.9 Marvin attack: moli-androidtv only generates its pairing key with it; signatures are ring's, nothing decrypted" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, not vulnerable: only through rmcp and schemars; Moli keeps time with jiff" },
     { id = "RUSTSEC-2025-0134", reason = "unmaintained: rumqttc only, never called by Moli" },
 ]
 
