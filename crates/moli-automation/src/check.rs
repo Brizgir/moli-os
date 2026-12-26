@@ -765,6 +765,37 @@ fn trigger_words(step: &Step, hub: &Hub) -> String {
     }
 }
 
+/// The contrary of a yes-or-no rule (« la porte n'est pas fermée »); `None`:
+/// it has no words of its own.
+fn unless_words(rules: &[Rule], hub: &Hub) -> Option<String> {
+    let [Rule::State { point, op, value }] = rules else {
+        return None;
+    };
+    let on = match op {
+        Op::Eq => truthy(value)?,
+        Op::Ne => !truthy(value)?,
+        _ => return None,
+    };
+    let s = said(hub, point);
+    let key = point.rsplit('/').next().unwrap_or_default();
+    let phrase = if is_power(s.spec.as_ref()) {
+        if on {
+            "moteur.regle.pas_allume"
+        } else {
+            "moteur.regle.pas_eteint"
+        }
+    } else if matches!(key, "contact" | "open" | "doorcontact_state") {
+        if on == (key == "contact") {
+            "moteur.regle.pas_ferme"
+        } else {
+            "moteur.regle.pas_ouvert"
+        }
+    } else {
+        return None;
+    };
+    Some(tr!(phrase, appareil = s.device))
+}
+
 pub(crate) fn rule_words(rule: &Rule, hub: &Hub) -> String {
     match rule {
         Rule::State { point, op, value } => {
@@ -784,9 +815,11 @@ pub(crate) fn rule_words(rule: &Rule, hub: &Hub) -> String {
                         appareil = s.device
                     );
                 }
-                if key == "contact" {
+                // A shutter's `open`, a Tuya door: true is open; a Zigbee
+                // `contact` is true when closed.
+                if matches!(key, "contact" | "open" | "doorcontact_state") {
                     return tr!(
-                        if on {
+                        if on == (key == "contact") {
                             "moteur.regle.ferme"
                         } else {
                             "moteur.regle.ouvert"
@@ -843,50 +876,84 @@ pub(crate) fn rule_words(rule: &Rule, hub: &Hub) -> String {
     }
 }
 
+/// The verb of an order to a shutter or a gate; `None`: not one of those.
+fn move_words(spec: Option<&PointSpec>, value: &Json) -> Option<&'static str> {
+    let Kind::Enum { values } = &spec?.kind else {
+        return None;
+    };
+    if !["open", "close"]
+        .iter()
+        .all(|w| values.iter().any(|v| **v == **w))
+    {
+        return None;
+    }
+    match value.as_str()? {
+        "open" => Some("moteur.action.ouvrir"),
+        "close" => Some("moteur.action.fermer"),
+        "stop" => Some("moteur.action.arreter"),
+        "my" => Some("moteur.action.favorite"),
+        _ => None,
+    }
+}
+
+fn set_words(point: &str, value: &Json, hub: &Hub) -> String {
+    let s = said(hub, point);
+    let key = point.rsplit('/').next().unwrap_or_default();
+    if is_power(s.spec.as_ref())
+        && let Some(b) = truthy(value)
+    {
+        return tr!(
+            if b {
+                "moteur.action.allumer"
+            } else {
+                "moteur.action.eteindre"
+            },
+            appareil = s.device
+        );
+    }
+    if let Some(phrase) = move_words(s.spec.as_ref(), value) {
+        return tr!(phrase, appareil = s.device);
+    }
+    if key == "key" {
+        return tr!(
+            "moteur.action.appuyer",
+            valeur = value_words(None, value),
+            appareil = s.device
+        );
+    }
+    let label = s
+        .spec
+        .as_ref()
+        .map_or(key.to_owned(), |p| p.label.to_lowercase());
+    tr!(
+        "moteur.action.regler",
+        libelle = label,
+        appareil = s.device,
+        valeur = value_words(s.spec.as_ref(), value)
+    )
+}
+
 fn action_words(step: &Step, hub: &Hub) -> String {
     match step {
-        Step::Set { point, value } => {
-            let s = said(hub, point);
-            let key = point.rsplit('/').next().unwrap_or_default();
-            if is_power(s.spec.as_ref())
-                && let Some(b) = truthy(value)
-            {
-                return tr!(
-                    if b {
-                        "moteur.action.allumer"
-                    } else {
-                        "moteur.action.eteindre"
-                    },
-                    appareil = s.device
-                );
-            }
-            if key == "key" {
-                return tr!(
-                    "moteur.action.appuyer",
-                    valeur = value_words(None, value),
-                    appareil = s.device
-                );
-            }
-            let label = s
-                .spec
-                .as_ref()
-                .map_or(key.to_owned(), |p| p.label.to_lowercase());
-            tr!(
-                "moteur.action.regler",
-                libelle = label,
-                appareil = s.device,
-                valeur = value_words(s.spec.as_ref(), value)
-            )
-        }
+        Step::Set { point, value } => set_words(point, value, hub),
         Step::Toggle { point } => {
             tr!("moteur.action.basculer", appareil = said(hub, point).device)
         }
         Step::Wait { seconds } => tr!("moteur.action.attendre", duree = duration(*seconds)),
-        Step::WaitFor { rule, timeout_s } => tr!(
-            "moteur.action.attendre_que",
-            regle = rule_words(rule, hub),
-            duree = duration(*timeout_s)
-        ),
+        Step::WaitFor { rule, timeout_s } => {
+            let most = duration(*timeout_s);
+            match rule {
+                Rule::Sun { is: DayNight::Day } => {
+                    tr!("moteur.action.attendre_jour", duree = most)
+                }
+                Rule::Sun { .. } => tr!("moteur.action.attendre_nuit", duree = most),
+                _ => tr!(
+                    "moteur.action.attendre_que",
+                    regle = rule_words(rule, hub),
+                    duree = most
+                ),
+            }
+        }
         Step::Notify {
             message,
             channels,
@@ -968,7 +1035,10 @@ fn chain(
                 let no = chain(graph, &n.id, "no", hub, depth + 1, budget);
                 match (yes.is_empty(), no.is_empty()) {
                     (false, true) => tr!("moteur.decrit.si", cond = cond, oui = yes),
-                    (true, false) => tr!("moteur.decrit.si_pas", cond = cond, non = no),
+                    (true, false) => match unless_words(rules, hub) {
+                        Some(cond) => tr!("moteur.decrit.si", cond = cond, oui = no),
+                        None => tr!("moteur.decrit.si_pas", cond = cond, non = no),
+                    },
                     (false, false) => {
                         tr!("moteur.decrit.si_sinon", cond = cond, oui = yes, non = no)
                     }

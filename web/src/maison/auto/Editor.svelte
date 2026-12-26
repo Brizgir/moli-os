@@ -1,7 +1,9 @@
 <script>
   import { onMount } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import Icon from '../ui/Icon.svelte';
   import Canvas from './Canvas.svelte';
+  import Steps from './Steps.svelte';
   import Inspector from './Inspector.svelte';
   import Palette from './Palette.svelte';
   import Proposal from './Proposal.svelte';
@@ -26,6 +28,11 @@
   let ask = $state('');
   let thinking = $state(false);
   let canvas = $state();
+  let side = $state();
+  // On a phone the drawing shows one step at a time: a list, unless asked.
+  const phone = new MediaQuery('max-width: 767.98px');
+  let drawing = $state(false);
+  const listed = $derived(phone.current && !drawing && a?.graph.nodes.length > 0);
   let error = $state('');
   let dryRun = null;
 
@@ -271,6 +278,11 @@
     changed('edit');
   }
 
+  function pickStep(node) {
+    selected = { kind: 'node', id: node.id };
+    requestAnimationFrame(() => side?.scrollIntoView({ block: 'start' }));
+  }
+
   function update(patch) {
     Object.assign(selectedNode, patch);
     changed('edit');
@@ -347,7 +359,8 @@
   <div class="editor" data-unsaved={dirty || undefined}>
     <header class="top">
       <a class="back" href="#/automatismes" aria-label={t('automatismes.editeur.retour_liste')}><Icon name="arrow-left" size={22} /></a>
-      <input class="name" bind:value={a.name} oninput={() => (dirty = true)} aria-label={t('automatismes.editeur.nom')} />
+      <!-- A long name goes to the next line, never out of sight. -->
+      <textarea class="name" rows="1" bind:value={a.name} oninput={() => (dirty = true)} onkeydown={(e) => e.key === 'Enter' && e.preventDefault()} aria-label={t('automatismes.editeur.nom')}></textarea>
       <span class="pill {status}">{t('automatismes.etat.' + status)}</span>
       {#if AUTHORS.includes(meta.author)}<span class="pill author">{t('automatismes.editeur.auteur.' + meta.author)}</span>{/if}
       <div class="actions">
@@ -392,20 +405,31 @@
       {/if}
     </section>
 
-    <div class="body">
-      <div class="canvas-wrap">
-        <Canvas
-          bind:this={canvas}
-          bind:graph={a.graph}
-          bind:selected
-          {statuses}
-          live={liveNodes}
-          problems={problemNodes}
-          onchange={changed}
-          onadd={openPalette} />
+    {#if phone.current && a.graph.nodes.length}
+      <div class="views" role="group" aria-label={t('automatismes.graphe.vue')}>
+        <button aria-pressed={!drawing} onclick={() => (drawing = false)}>{t('automatismes.liste_etapes.liste')}</button>
+        <button aria-pressed={drawing} onclick={() => (drawing = true)}>{t('automatismes.liste_etapes.schema')}</button>
       </div>
+    {/if}
 
-      <div class="side">
+    <div class="body">
+      {#if listed}
+        <Steps graph={a.graph} {statuses} live={liveNodes} problems={problemNodes} onpick={pickStep} />
+      {:else}
+        <div class="canvas-wrap">
+          <Canvas
+            bind:this={canvas}
+            bind:graph={a.graph}
+            bind:selected
+            {statuses}
+            live={liveNodes}
+            problems={problemNodes}
+            onchange={changed}
+            onadd={openPalette} />
+        </div>
+      {/if}
+
+      <div class="side" bind:this={side}>
         {#if selectedNode}
           <Inspector
             node={selectedNode}
@@ -493,9 +517,10 @@
 {/if}
 
 <style>
+  /* `minmax(0, …)`: a long line inside never widens the page. */
   .editor {
     display: grid;
-    grid-template-rows: auto auto 1fr;
+    grid-template: auto auto 1fr / minmax(0, 1fr);
     gap: 14px;
     height: calc(100dvh - 56px);
   }
@@ -530,6 +555,8 @@
     color: var(--ink);
     padding: 4px 6px;
     border-radius: 10px;
+    resize: none;
+    field-sizing: content;
   }
 
   .name:focus {
@@ -675,7 +702,8 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 360px;
     gap: var(--sp-4);
-    min-height: 0;
+    /* Under a long sentence the drawing keeps its room: the page scrolls. */
+    min-height: 480px;
   }
 
   .canvas-wrap {
@@ -685,6 +713,7 @@
 
   .side {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 14px;
     overflow-y: auto;
@@ -712,6 +741,8 @@
     font: inherit;
     color: var(--ink);
     resize: vertical;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .moli .primary {
@@ -774,10 +805,9 @@
 
   .run-list span {
     flex: 1;
+    min-width: 0;
     font-size: var(--fs-md);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   .dot {
@@ -876,7 +906,8 @@
     }
 
     .body {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
+      min-height: 0;
     }
 
     .canvas-wrap {
@@ -886,8 +917,43 @@
     .side {
       overflow: visible;
     }
+  }
 
-    .actions span {
+  .views {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--sp-1);
+    padding: var(--sp-1);
+    border-radius: 999px;
+    background: var(--surface-3);
+  }
+
+  .views button {
+    min-height: 40px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--ink-2);
+    font-weight: 650;
+  }
+
+  .views button[aria-pressed='true'] {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+  }
+
+  @media (max-width: 767.98px) {
+    .editor {
+      grid-template-rows: none;
+    }
+
+    .name {
+      font-size: 22px;
+    }
+
+    /* The button beside it says it already. */
+    .top > .pill.live {
       display: none;
     }
   }

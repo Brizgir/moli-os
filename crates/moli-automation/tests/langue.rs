@@ -90,11 +90,22 @@ impl Driver for Fake {
                 Some(Unit::Celsius),
                 Semantic::Other,
             );
+            let words = ["open", "stop", "close", "my"].map(Into::into).to_vec();
+            let order = point(
+                "control",
+                "Order",
+                Kind::Enum { values: words },
+                true,
+                None,
+                Semantic::Other,
+            );
+            let open = point("open", "Open", Kind::Binary, false, None, Semantic::Other);
             for (name, points) in [
                 ("lamp", vec![lamp]),
                 ("door", vec![contact]),
                 ("dial", vec![dial]),
                 ("room", vec![room]),
+                ("shutter", vec![order, open]),
             ] {
                 let d = device(ctx, name, points);
                 ctx.upsert_device(d);
@@ -187,8 +198,28 @@ async fn the_engine_speaks_the_language_of_the_house() {
             { "from": "y", "to": "w" }, { "from": "c", "port": "no", "to": "n" }
         ]
     });
+    // A shutter is closed, not « set to close », and said open or closed.
+    let shutter = json!({
+        "nodes": [
+            { "id": "t", "type": "at_time", "at": "20:00" },
+            { "id": "s", "type": "set", "point": "fake:shutter/control", "value": "close" },
+            { "id": "c", "type": "if", "rules": [
+                { "kind": "state", "point": "fake:shutter/open", "value": false } ] },
+            { "id": "n", "type": "notify", "message": "No", "channels": ["telegram"] },
+            { "id": "w", "type": "wait_for", "rule": { "kind": "sun", "is": "day" }, "timeout_s": 3600 }
+        ],
+        "edges": [
+            { "from": "t", "to": "s" }, { "from": "s", "to": "c" },
+            { "from": "c", "port": "no", "to": "n" }, { "from": "n", "to": "w" }
+        ]
+    });
 
     assert!(moli_i18n::set_language("en"));
+    assert_eq!(
+        say(shutter.clone()),
+        "Every day at 20:00, close shutter, then if shutter is not closed: \
+         notify Telegram: “No”, then wait for daylight (at most 1 h)."
+    );
     assert_eq!(
         say(door_closes_for_a_while.clone()),
         "When door closes and stays that way for 1 min 30 s, turn on lamp."
@@ -301,6 +332,11 @@ async fn the_engine_speaks_the_language_of_the_house() {
 
     // Back to French: the same graphs, the same sentences as always.
     assert!(moli_i18n::set_language("fr"));
+    assert_eq!(
+        say(shutter),
+        "Chaque jour à 20 h, fermer shutter, puis si shutter n'est pas fermé : \
+         prévenir Telegram : « No », puis attendre le jour (au plus 1 h)."
+    );
     assert_eq!(
         say(door_closes_for_a_while),
         "Quand door se ferme depuis 1 min 30 s, allumer lamp."

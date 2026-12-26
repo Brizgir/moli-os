@@ -196,3 +196,9 @@ Garde-fous de l'import (détail dans [moli.md](moli.md)) :
 
 Annonces vocales Sonos (TTS + `audioClip`), présence
 (appli mobile), suggestions d'automatismes tirées de l'historique, Telegram testé en réel.
+
+## La fiche sur téléphone
+
+Le schéma n'y montrerait qu'une étape à la fois : la fiche donne la liste des étapes, de haut en bas
+dans l'ordre où le moteur les prend (`auto/Steps.svelte`, `lib/graph-steps.js`), avec tout leur texte ;
+« Schéma » rend le dessin. Un appui sur une étape ouvre ses réglages.

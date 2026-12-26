@@ -167,7 +167,11 @@
     // Readable first: below 0.78 the words get too small; then start from the left.
     const k = Math.max(0.78, Math.min(1.1, r.width / w, r.height / h));
     const x = w * k > r.width ? 24 - minX * k : (r.width - w * k) / 2 - minX * k;
-    view = { x, y: (r.height - h * k) / 2 - minY * k, k };
+    // Taller than the frame: where it starts, not the middle of nowhere.
+    const first = graph.nodes.filter((n) => n.x === Math.min(...xs));
+    const startY = first.reduce((sum, n) => sum + n.y + NODE_H / 2, 0) / first.length;
+    const y = h * k > r.height ? Math.min(24 - minY * k, r.height / 2 - startY * k) : (r.height - h * k) / 2 - minY * k;
+    view = { x, y, k };
   }
 
   function tidy() {

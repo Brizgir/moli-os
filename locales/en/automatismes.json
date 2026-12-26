@@ -111,6 +111,8 @@
 
   "automatismes.valeur.fermee": "closed",
   "automatismes.valeur.ouverte": "open",
+  "automatismes.valeur.ouvert": "open",
+  "automatismes.valeur.ferme": "closed",
   "automatismes.valeur.detecte": "detected",
   "automatismes.valeur.rien": "nothing",
   "automatismes.valeur.allume": "on",
@@ -175,6 +177,10 @@
   "automatismes.graphe.ranger": "Tidy up",
   "automatismes.graphe.ranger_titre": "Tidy up automatically",
   "automatismes.graphe.supprimer_selection": "Delete the selection",
+  "automatismes.liste_etapes.liste": "List",
+  "automatismes.liste_etapes.schema": "Diagram",
+  "automatismes.liste_etapes.rejoint": "then on to step {n}",
+  "automatismes.liste_etapes.isolee": "Nothing leads to this step.",
 
   "automatismes.palette.ajouter": "Add a step",
   "automatismes.palette.demarrer": "What starts it?",

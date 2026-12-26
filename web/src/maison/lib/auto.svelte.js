@@ -114,6 +114,10 @@ export function pointSpec(point) {
   return hub.devices[id]?.points.find((p) => p.key === key) ?? null;
 }
 
+/** A shutter, a gate: its order is a verb (« fermer »), the label adds nothing. */
+const moves = (spec) => ['open', 'close'].every((w) => spec?.kind?.values?.includes(w));
+const MOVES = { open: 'commun.volet.ouvrir', close: 'commun.volet.fermer', stop: 'commun.volet.stop', my: 'commun.volet.favorite' };
+
 export function pointName(point) {
   const [id, key] = splitPoint(point);
   if (!id) return t('automatismes.point.choisir');
@@ -122,7 +126,7 @@ export function pointName(point) {
   const spec = d.points.find((p) => p.key === key);
   const name = nameOf(id);
   // The value says it (« ouverte », « détecté »): the device's name is enough.
-  const generic = ['on', 'on_off', 'state', 'switch', 'switch_1', 'power', 'contact', 'doorcontact_state', 'occupancy', 'motion', 'person', 'doorbell', 'vehicle', 'animal', 'package'].includes(key);
+  const generic = ['on', 'on_off', 'state', 'switch', 'switch_1', 'power', 'contact', 'doorcontact_state', 'occupancy', 'motion', 'person', 'doorbell', 'vehicle', 'animal', 'package', 'open'].includes(key) || moves(spec);
   return spec && !generic ? `${name} · ${spec.label}` : name;
 }
 
@@ -159,7 +163,9 @@ export function valueText(point, v) {
   const spec = pointSpec(point);
   const key = splitPoint(point)[1];
   const flag = v === true || v === 'ON' || v === 'on' ? true : v === false || v === 'OFF' || v === 'off' ? false : null;
+  if (moves(spec) && MOVES[v]) return t(MOVES[v]).toLowerCase();
   if (flag != null) {
+    if (key === 'open') return t(flag ? 'automatismes.valeur.ouvert' : 'automatismes.valeur.ferme');
     if (key === 'contact') return t(flag ? 'automatismes.valeur.fermee' : 'automatismes.valeur.ouverte');
     if (key === 'doorcontact_state') return t(flag ? 'automatismes.valeur.ouverte' : 'automatismes.valeur.fermee');
     if (['person', 'vehicle', 'animal', 'package', 'motion', 'occupancy', 'presence', 'doorbell', 'smoke', 'water_leak'].includes(key))

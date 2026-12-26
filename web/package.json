@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test \"src/maison/lib/voice/*.test.js\" src/lib/press.test.js src/maison/lib/heating.test.js src/maison/lib/heating-curves.test.js src/maison/lib/pages.test.js src/maison/lib/layout.test.js src/maison/plan/editing.test.js src/maison/lib/outside.test.js src/maison/lib/tvs.test.js src/maison/lib/covers.test.js",
+    "test": "node --test \"src/maison/lib/voice/*.test.js\" src/lib/press.test.js src/maison/lib/heating.test.js src/maison/lib/heating-curves.test.js src/maison/lib/pages.test.js src/maison/lib/layout.test.js src/maison/plan/editing.test.js src/maison/lib/outside.test.js src/maison/lib/tvs.test.js src/maison/lib/covers.test.js src/maison/lib/shutter-motion.test.js src/maison/lib/graph-steps.test.js",
     "check": "svelte-check --fail-on-warnings --threshold warning",
     "lint": "eslint .",
     "format": "prettier --write src",

@@ -36,7 +36,7 @@
   <span class="tile"><Icon name={meta.icon} size={22} /></span>
   <span class="text">
     <b>{meta.short ?? meta.label}</b>
-    <small>{nodeText(node)}</small>
+    <small title={nodeText(node)}>{nodeText(node)}</small>
   </span>
   {#if status && STATUS[status]}
     <span class="badge {status}" title={t('automatismes.badge.' + status)}><Icon name={STATUS[status]} size={14} /></span>
@@ -165,9 +165,12 @@
   .text small {
     font-size: 12.5px;
     color: var(--ink-2);
-    white-space: nowrap;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .port {

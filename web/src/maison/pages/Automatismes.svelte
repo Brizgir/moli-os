@@ -131,7 +131,8 @@
 {/snippet}
 
 {#if sub}
-  <Editor id={sub} />
+  <!-- Another automation: another editor, never the last one's steps. -->
+  {#key sub}<Editor id={sub} />{/key}
 {:else}
   <div class="autos">
     <header>
