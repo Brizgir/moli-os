@@ -53,7 +53,7 @@ zones et téléphones (`/api/people`) et la voix de Moli :
 |---|---|
 | Pièces, Automatismes, Demander à Moli | toujours |
 | Chauffage | une maison Netatmo à plannings, ou une pièce chauffée (`setpoint` + `setpoint_mode`) |
-| Volets | un volet, store ou portail (`deviceKind` `cover`) ; pièce par pièce, et un ordre pour toute la maison (`lib/covers.js`) : jamais un portail, un garage ni un store, une pièce protégée en dernier |
+| Volets | un volet, store ou portail (`deviceKind` `cover`) ; pièce par pièce, et un ordre pour toute la maison (`lib/covers.js`) : jamais un portail, un garage ni un store, une pièce protégée en dernier. En haut, la **façade** : une petite fenêtre par volet, qui mène à sa carte. Chaque carte montre une **grande fenêtre** (`ui/ShutterWindow.svelte`) : le volet se tire par sa poignée (jamais par la fenêtre, qu'un doigt frôle en faisant défiler la page), la vue derrière va du jour à la nuit avec la hauteur du soleil (`vues/*.webp`, images générées, lieux inventés, choisies d'après le nom du volet et sa pièce : `viewOf`). La box ne dit la position qu'en fin de course : entre-temps le trajet est **estimé** (17 s mesurées, `lib/shutter-motion.js`), arrêté à 3 % du bout tant que le moteur n'a pas répondu ; un volet arrêté avant la fin d'un ordre donné ici passe en rouge. Rien ne bouge à l'écran si l'appareil demande moins d'animations |
 | Salon | une télé (`deviceKind` `tv`) ou `home.json` `salon` |
 | Plan | `data/plan.json` a au moins un étage |
 | Carte | une zone ou un téléphone déclaré |

@@ -1,16 +1,34 @@
 <script>
-  import { hub, home, value, act, note, nameOf, roomOf, roomNamed, hidden, reachable, deviceKind, protectedRoom } from '../lib/home.svelte.js';
+  import { hub, home, value, note, nameOf, roomOf, roomNamed, hidden, reachable, deviceKind, protectedRoom } from '../lib/home.svelte.js';
   import { alone, byRoom, everyone, tally } from '../lib/covers.js';
+  import { lightNow, motionOf, send, watchShutters } from '../lib/shutters.svelte.js';
+  import { shortName, viewOf } from '../lib/shutter-motion.js';
   import { t } from '../../lib/i18n.svelte.js';
   import Icon from '../ui/Icon.svelte';
   import ShutterCard from '../ui/ShutterCard.svelte';
+  import ShutterWindow from '../ui/ShutterWindow.svelte';
 
-  /** Every shutter of the house, room by room, and one order for all of
-   *  them (never a gate, a garage door or an awning). */
+  /** The house's front with every shutter as it is, one order for all of
+   *  them (never a gate, a garage door or an awning), then each one, room by
+   *  room. */
   const covers = $derived(Object.values(hub.devices ?? {}).filter((d) => !hidden(d.id) && deviceKind(d) === 'cover'));
   const shutters = $derived(covers.filter((d) => !alone(d)));
   const rooms = $derived(byRoom(covers, { order: (home.config?.rooms ?? []).map((r) => roomNamed(r.name)), roomOf, nameOf }));
   const count = $derived(tally(shutters, value));
+  const light = $derived(lightNow());
+  // The front, in the order of the cards below.
+  const front = $derived(rooms.flatMap((r) => r.list).filter((d) => !alone(d)));
+  $effect(() => watchShutters(covers.map((d) => d.id)));
+
+  /** Where a shutter of the front is, as its card shows it. */
+  function placed(id) {
+    const motion = motionOf(id);
+    const open = value(id, 'open');
+    return { ...motion, at: motion.at ?? (open == null ? null : open ? 100 : 0) };
+  }
+
+  const show = (id) => document.getElementById(`volet-${id}`)?.scrollIntoView({ block: 'center' });
+
   const guarded = (d) => protectedRoom(roomOf(d));
 
   const summary = $derived(
@@ -39,7 +57,7 @@
     const list = everyone(shutters, word, { reachable, isProtected: guarded });
     for (const [i, d] of list.entries()) {
       if (turn !== mine) return;
-      const done = await act(`${d.id}/control`, word, t('commun.action', { label: nameOf(d.id), action: t(key).toLowerCase() }));
+      const done = await send(d.id, 'control', word, t('commun.action', { label: nameOf(d.id), action: t(key).toLowerCase() }));
       if (done === 'held') {
         // The code is asked for this one: the others wait for it too.
         const left = list.length - i - 1;
@@ -67,6 +85,17 @@
             <button onclick={() => all(word, one)}><Icon name={icon} size={20} />{t(key)}</button>
           {/each}
         </div>
+        <ul class="front">
+          {#each front as d (d.id)}
+            {@const at = placed(d.id)}
+            <li>
+              <button onclick={() => show(d.id)} class:dim={!reachable(d.id)}>
+                <span class="pane"><ShutterWindow at={at.at} view={viewOf(nameOf(d.id), roomOf(d))} {light} moving={at.moving} stuck={at.stuck} /></span>
+                {shortName(nameOf(d.id))}
+              </button>
+            </li>
+          {/each}
+        </ul>
       </section>
     {/if}
 
@@ -78,7 +107,7 @@
             {#if r.room && protectedRoom(r.room)}<span class="lock" title={t('maison.volets.protegee')}><Icon name="lock" size={16} /><span class="sr">{t('maison.volets.protegee')}</span></span>{/if}
           </h2>
           <div class="list">
-            {#each r.list as d (d.id)}<ShutterCard id={d.id} />{/each}
+            {#each r.list as d (d.id)}<ShutterCard id={d.id} {light} />{/each}
           </div>
         </section>
       {/each}
@@ -141,6 +170,50 @@
     font: inherit;
     font-weight: 650;
     cursor: pointer;
+  }
+
+  /* The front of the house: each window takes you to its card. */
+  .front {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+    gap: var(--sp-3);
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .front button {
+    display: grid;
+    gap: var(--sp-1);
+    justify-items: center;
+    align-content: start;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--fs-xs);
+    text-align: center;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .front .dim {
+    opacity: 0.55;
+  }
+
+  .pane {
+    --frame: 3px;
+    --bar: 4px;
+    --slat: 5px;
+    display: block;
+    width: 100%;
+    max-width: 120px;
+    aspect-ratio: 4 / 5;
+    border-radius: 10px;
   }
 
   .rooms {
