@@ -44,6 +44,9 @@ pub struct HubOptions {
     pub guard: GuardPolicy,
     pub event_capacity: usize,
     pub command_timeout: Duration,
+    /// Where the history of configuration changes and its restore points
+    /// live. `None` keeps the history in memory, without restore points.
+    pub changes: Option<crate::changes::ChangesOptions>,
 }
 
 impl Default for HubOptions {
@@ -58,6 +61,7 @@ impl Default for HubOptions {
             guard: GuardPolicy::default(),
             event_capacity: 1024,
             command_timeout: Duration::from_secs(5),
+            changes: None,
         }
     }
 }
@@ -249,6 +253,8 @@ struct Inner {
     published: Mutex<HashMap<String, (Instant, crate::media::Image)>>,
     /// The assistant voice satellites talk to (set after the drivers start).
     voice: std::sync::OnceLock<Arc<dyn crate::voice::VoiceBrain>>,
+    /// The history of configuration changes (labels, automations).
+    changes: crate::changes::Changes,
     opts: HubOptions,
     started: Instant,
 }
@@ -370,6 +376,7 @@ impl Hub {
             images: Mutex::new(HashMap::new()),
             published: Mutex::new(HashMap::new()),
             voice: std::sync::OnceLock::new(),
+            changes: crate::changes::Changes::open(opts.changes.clone()),
             opts,
             started: Instant::now(),
         })))
@@ -1034,10 +1041,20 @@ impl Hub {
         actor: Option<String>,
     ) -> Result<Label, LabelError> {
         let started = Instant::now();
+        let begun = self.0.changes.begin(origin, actor.as_deref()).await;
+        let before = self.label_json(device);
         let result = match self.label_verdict(device, &patch, origin) {
             Some(reason) => Err(LabelError::Guarded(reason)),
             None => self.write_label(device, patch).await,
         };
+        if result.is_ok() {
+            let target = crate::changes::Target::Label {
+                device: device.clone(),
+            };
+            self.0
+                .changes
+                .record(&begun, target, before, self.label_json(device));
+        }
         let outcome = match &result {
             Ok(_) => Outcome::Ok,
             Err(e) => Outcome::Err(e.to_string()),
@@ -1054,6 +1071,117 @@ impl Hub {
             started,
         );
         result
+    }
+
+    /// The history of configuration changes and its restore points.
+    #[must_use]
+    pub fn changes(&self) -> &crate::changes::Changes {
+        &self.0.changes
+    }
+
+    /// A device's label as the history keeps it (`null`: none).
+    #[must_use]
+    pub fn label_json(&self, device: &DeviceId) -> serde_json::Value {
+        self.read()
+            .labels
+            .get(device)
+            .and_then(|l| serde_json::to_value(l).ok())
+            .unwrap_or(serde_json::Value::Null)
+    }
+
+    /// Puts a whole label back (« Défaire »: what the history says it was).
+    /// The caller checked that nobody changed it since. Moving a device out
+    /// of or into a protected room stays a person's, as for any label; the
+    /// rule that an agent never renames does not hold here: the name put
+    /// back is the one that was there.
+    pub async fn restore_label(
+        &self,
+        device: &DeviceId,
+        label: Label,
+        origin: Origin,
+        actor: Option<String>,
+    ) -> Result<Label, LabelError> {
+        let started = Instant::now();
+        let begun = self.0.changes.begin(origin, actor.as_deref()).await;
+        let before = self.label_json(device);
+        let moves = self.read().labels.get(device).and_then(|l| l.room.clone()) != label.room;
+        let guarded = (moves && !matches!(origin, Origin::Ui | Origin::System))
+            .then(|| {
+                let rooms = self.rooms_of(device);
+                let rooms: Vec<&str> = rooms.iter().map(String::as_str).collect();
+                self.0.opts.guard.room_change_needs_human(&rooms)
+            })
+            .flatten();
+        let result = match guarded {
+            Some(why) => Err(LabelError::Guarded(moli_i18n::tr!(
+                "serveur.garde.changer_piece_humain",
+                why = why
+            ))),
+            None => self.write_whole_label(device, label).await,
+        };
+        if result.is_ok() {
+            let target = crate::changes::Target::Label {
+                device: device.clone(),
+            };
+            self.0
+                .changes
+                .record(&begun, target, before, self.label_json(device));
+        }
+        let outcome = match &result {
+            Ok(_) => Outcome::Ok,
+            Err(e) => Outcome::Err(e.to_string()),
+        };
+        let written = result.as_ref().ok().cloned().unwrap_or_default();
+        self.record(
+            origin,
+            actor,
+            Action::Label {
+                device: device.clone(),
+                label: written,
+            },
+            outcome,
+            started,
+        );
+        result
+    }
+
+    async fn write_whole_label(
+        &self,
+        device: &DeviceId,
+        label: Label,
+    ) -> Result<Label, LabelError> {
+        let _guard = self.0.label_write.lock().await;
+        let mut next = {
+            let model = self.read();
+            if !model.devices.contains_key(device) {
+                return Err(LabelError::UnknownDevice);
+            }
+            model.labels.clone()
+        };
+        let label = Label {
+            name: label
+                .name
+                .map(|n| clean_label(&n))
+                .filter(|n| !n.is_empty()),
+            room: label
+                .room
+                .map(|r| clean_label(&r))
+                .filter(|r| !r.is_empty()),
+        };
+        if label.is_empty() {
+            next.remove(device);
+        } else {
+            next.insert(device.clone(), label.clone());
+        }
+        if let Some(path) = &self.0.opts.labels_path {
+            labels::save(path, &next).await?;
+        }
+        self.write().labels = next;
+        self.emit(Event::LabelChanged {
+            device: device.clone(),
+            label: label.clone(),
+        });
+        Ok(label)
     }
 
     /// Only a human may move a device out of (or between) protected rooms:

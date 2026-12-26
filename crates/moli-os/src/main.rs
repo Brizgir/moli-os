@@ -324,6 +324,10 @@ async fn serve(config: Config, boot: Instant) -> anyhow::Result<()> {
         addresses_path: Some(config.server.data_dir.join("addresses.json")),
         secrets,
         guard: config.guard.policy()?,
+        changes: Some(moli_runtime::changes::ChangesOptions {
+            data_dir: config.server.data_dir.clone(),
+            config_files: backup::CONFIG_FILES.iter().map(|&f| f.to_owned()).collect(),
+        }),
         ..HubOptions::default()
     })
     .context("cannot open the data directory (labels, journal, secrets)")?;

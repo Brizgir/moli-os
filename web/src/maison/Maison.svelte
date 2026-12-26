@@ -277,6 +277,9 @@
     {:else if page === 'infra'}
       <!-- The house's machines: loaded only when visited. -->
       {#await import('./pages/Infra.svelte') then { default: Infra }}<Infra />{/await}
+    {:else if page === 'historique'}
+      <!-- What the assistants changed, and « Défaire »: loaded only when visited. -->
+      {#await import('./pages/Historique.svelte') then { default: Historique }}<Historique />{/await}
     {:else}
       <Accueil />
     {/if}

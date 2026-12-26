@@ -191,6 +191,16 @@
 
   <DashboardCode />
 
+  <!-- What the assistants changed, and « Défaire ». -->
+  <a class="card atelier-link" href="#/historique">
+    <span class="atelier-icon"><Icon name="history" size={20} /></span>
+    <span class="atelier-what">
+      <b>{t('systeme.historique.titre')}</b>
+      <span class="muted">{t('systeme.historique.entree')}</span>
+    </span>
+    <Icon name="arrow-top-right" size={18} />
+  </a>
+
   <AssistantSettings />
 
   <AssistantExchanges />

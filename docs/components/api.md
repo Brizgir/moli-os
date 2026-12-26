@@ -316,6 +316,45 @@ Toute écriture est journalisée, réussie ou non (`JournalEntry`, `crates/moli-
 Stockage : `data/journal.jsonl` (ajout seul) + les 500 dernières entrées en mémoire.
 Lecture : `GET /api/journal`, outil MCP `get_journal`, événements SSE `journal`.
 
+### 1.7 Historique des changements de réglages et « Défaire »
+
+À côté du journal (qui dit ce qui a été tenté), l'**historique des changements**
+(`crates/moli-runtime/src/changes.rs`) garde ce qu'un agent ou une personne a changé dans les
+réglages, avec de quoi le défaire. Aujourd'hui : l'étiquette d'un appareil (nom, pièce)
+et les automatismes (nom, mode, graphe, note ; jamais leur validation ni leur
+allumage). Les écritures de la maison elle-même (`system`, `automation`) n'y entrent pas.
+
+| Champ | Sens |
+|---|---|
+| `id`, `ts` | numéro croissant (continu après redémarrage), heure en ms |
+| `origin`, `actor` | qui, par quelle surface (comme le journal) |
+| `session` | la session de l'agent : même surface, même nom, même client (session MCP ou connexion), moins de 30 min entre deux écritures. Aucune pour une personne |
+| `reason` | pourquoi, la phrase de l'agent (paramètre MCP `reason`, 300 caractères) |
+| `target` | `{"kind":"label","device":"…"}` ou `{"kind":"automation","id":"…"}` |
+| `before`, `after` | ce que c'était, ce que c'est devenu (`null` : n'existait pas, n'existe plus) |
+| `undoes` | les changements que celui-ci défait ; `point` : le point de restauration visé |
+
+**Point de restauration** : avant la première écriture d'une session d'agent, les fichiers de
+réglages (`CONFIG_FILES` de `crates/moli-os/src/backup.rs` : `moli.toml`, `labels.toml`,
+`home.json`, `automations.json`, `plan.json`…) sont copiés dans `data/restore-points/<id>/`
+avec un manifeste au format de `moli-os backup` marqué `config_only` (les 30 derniers sont
+gardés). Moli arrêté, `moli-os restore data/restore-points/<id> --force` remet ces fichiers
+sans toucher au reste.
+
+**Trois gestes**, chacun passant par les mêmes chemins gardés que le changement qu'il défait
+(déplacer un appareil d'une pièce protégée reste à une personne ; un automatisme remis n'est
+jamais validé par le geste) et enregistré lui-même comme un changement :
+
+- **défaire un changement** : seulement si personne ne l'a modifié depuis (`409` sinon) ;
+- **défaire une session** : chaque chose revient à ce qu'elle était avant que la session y
+  touche, sauf ce que quelqu'un d'autre a modifié depuis (laissé, listé dans `skipped`) ;
+- **revenir à un point** : tout ce qui a changé depuis le point revient à ce qu'il était,
+  quel qu'en soit l'auteur. **Une personne connectée seulement.**
+
+Un agent ne défait jamais le changement d'une personne. Stockage : `data/changes.jsonl` (les
+5 000 derniers), compris dans `moli-os backup`. Lecture : `GET /api/changes`, outil MCP
+`list_changes`, page « Ce que les assistants ont fait » (`#/historique`, depuis Système).
+
 ---
 
 ## 2. REST
@@ -410,6 +449,10 @@ Limites de `Turn` : 14 derniers messages renvoyés au modèle, 2 000 caractères
 | POST | `/api/automations/{id}/approve` | **humain** | `{fingerprint}` = empreinte de la version affichée | `Vue` (validée et allumée) | `403` ; `404` ; **`409`** empreinte différente (relire) ; `422` problèmes à corriger |
 | POST | `/api/automations/{id}/enabled` | éteindre : libre ; allumer : **humain** | `{on, fingerprint?}` (empreinte obligatoire pour `on:true`, qui équivaut à `approve`) | `Vue` | `403` ; `404` ; `409` ; `422` |
 | POST | `/api/automations/{id}/restore` | **humain** | aucune | `Vue` revenue à la dernière version validée | `403` ; `404` ; `422` pas de version validée |
+| GET | `/api/changes?limit=&session=` | foyer | aucune | `{changes:[Change + undone_by], sessions:[{id, origin, actor, from, to, changes, open, point}], points:[RestorePoint]}` (§ 1.7) | |
+| POST | `/api/changes/{id}/undo` | foyer ; le changement d'une personne : **humain** | aucune | `{ok, undone:[id]}` | `403` ; `404` ; `409` déjà défait ou modifié depuis ; `422` refusé par la garde |
+| POST | `/api/changes/sessions/{session}/undo` | foyer ; même règle | aucune | `{ok, undone:[ids], skipped:[{target, error}]}` | `403` ; `404` |
+| POST | `/api/changes/points/{id}/restore` | **humain** | aucune | `{ok, undone:[ids], skipped:[{target, error}]}` | `403` ; `404` |
 | POST | `/api/automations/{id}/run` | **humain**, ou le tableau de bord de la maison sans code (`household`, même règle qu'une commande : une routine validée se lance sans code si aucune de ses actions n'atteint une pièce protégée ou une machine) | `{fingerprint}` | `Run` démarrée (`status:"running"`, `steps:[]`) ; suivi par `/api/automations/live` | `403` ; `404` ; `409` ; `422` non validée / problèmes / pas de déclencheur |
 | POST | `/api/automations/{id}/test` | libre | aucune | `Run` à blanc, terminée (`dry:true`) : conditions lues pour de vrai, aucune action, aucune attente | `404` ; `422` pas de déclencheur |
 | POST | `/api/automations/check` | libre | `{graph}` | `Check` : `{summary (phrase française), problems:[{node?, level:"error"\|"warning", message}], protected:[pièces protégées touchées]}` | `422` ; `503` |
@@ -728,7 +771,7 @@ exception : `camera_snapshot` renvoie un bloc image (base64 + type MIME).
 Brancher un client : `claude mcp add --transport http moli http://<hôte>:8790/mcp`
 (Claude Code), ou l'équivalent « serveur MCP HTTP » de tout autre agent.
 
-### 4.2 Les 15 outils
+### 4.2 Les 18 outils
 
 | Outil | Paramètres | Renvoie | Notes |
 |---|---|---|---|
@@ -737,7 +780,10 @@ Brancher un client : `claude mcp add --transport http moli http://<hôte>:8790/m
 | `get_device` | `device` (device_id) | `DeviceView` complet (spécifications, bornes, valeurs permises, état) | `unknown device` |
 | `camera_snapshot` | `device` | bloc image (base64, type MIME de la caméra) | **refusé** pour une pièce protégée : `protected room « … »: images are for humans in the dashboard only` ; délai 20 s |
 | `send_command` | `point`, `value` (booléen, nombre ou texte d'énumération ; objet/tableau → texte JSON), `actor?` (nom de l'agent, journalisé) | `{ok:true, point}` ; retenu : `{ok:false, status:"awaiting_human_approval", request:<id>, reason, message:"Not executed. A human must approve this request from the Moli OS dashboard (it expires in 10 minutes). Do not retry; tell the user."}` | l'ordre retenu n'est **pas** une erreur : l'agent doit relayer, pas réessayer. Erreurs : `unknown point`, `point is read-only`, `invalid value: …`, `driver …` |
-| `set_label` | `device`, `name?`, `room?` (`""` efface), `actor?` | `{ok:true, device, label}` | changer la pièce d'un appareil gardé est refusé (`seul un humain peut changer la pièce de cet appareil (…)`) |
+| `set_label` | `device`, `name?`, `room?` (`""` efface), `actor?`, `reason?` | `{ok:true, device, label}` | changer la pièce d'un appareil gardé est refusé (`seul un humain peut changer la pièce de cet appareil (…)`) |
+| `list_changes` | `limit?` (défaut 30), `session?` | comme `GET /api/changes` | lecture |
+| `undo_change` | `id`, `actor?`, `reason?` | `{ok:true, undone:[id]}` | refusé si déjà défait, modifié depuis, ou fait par une personne ; même garde qu'un changement |
+| `undo_session` | `session`, `actor?`, `reason?` | `{ok:true, undone, skipped}` | ce que quelqu'un d'autre a modifié depuis est laissé et listé |
 | `get_journal` | `limit?` (défaut 20) | `[JournalEntry]`, plus récent d'abord | |
 | `history` | `point`, `hours?` (défaut 24, borné 1 min → 366 j) | `{point, from, to, changes, value_before_window, stats:{min, max, avg}\|null, first, last, series (≤ 60 points, brut ou seaux), truncated}` | moyenne pondérée (seaux pesés par leur nombre d'échantillons, valeur d'avant la fenêtre incluse) ; `history is disabled on this instance` |
 | `energy` | `step?` (`hour`/`day`/`month`), `count?` (défaut 24 / 30 / 12) | sans `step` : `Summary` ; avec : `Report` | jours et mois en heure locale ; `no energy meters are configured on this instance` |
@@ -745,7 +791,7 @@ Brancher un client : `claude mcp add --transport http moli http://<hôte>:8790/m
 | `discover_devices` | aucun | `{age_s, found:[{via:"mdns"\|"ssdp", service, integration\|null, family\|null, name, address, port\|null, txt}]}` | ce que le réseau annonce (§ 2.1, `/api/discover`) ; une suggestion : une personne confirme l'adresse avant toute configuration |
 | `list_automations` | aucun | `{automations:[{id, name, summary, enabled, approved, live, author}]}` | `live` = allumé **et** validé par une personne |
 | `get_automation` | `id` | `{automation, check, runs (5 dernières, étape par étape)}` | `unknown automation` |
-| `save_automation_draft` | `automation` : objet comme `get_automation` le renvoie (`name`, `mode`, `graph` ; `id` pour retravailler un existant ; `id` et `enabled` complétés par défaut) | `{id, status:"draft: a person must approve it in the dashboard", check}` | toujours un **brouillon** d'auteur `agent` ; modifier la logique d'un automatisme validé lui fait perdre sa validation ; ne peut pas allumer |
+| `save_automation_draft` | `automation` : objet comme `get_automation` le renvoie (`name`, `mode`, `graph` ; `id` pour retravailler un existant ; `id` et `enabled` complétés par défaut), `actor?`, `reason?` | `{id, status:"draft: a person must approve it in the dashboard", check}` | toujours un **brouillon** d'auteur `agent` ; modifier la logique d'un automatisme validé lui fait perdre sa validation ; ne peut pas allumer |
 | `test_automation` | `id` | `Run` à blanc (chemin suivi, étape par étape) | conditions lues pour de vrai, rien n'agit, rien n'attend |
 
 Il n'existe volontairement **aucun** outil MCP pour approuver un ordre, valider, allumer,

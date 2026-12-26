@@ -9,6 +9,7 @@
 //! [`Event`]: moli_core::Event
 
 mod addresses;
+pub mod changes;
 mod driver;
 pub mod guard;
 mod hub;

@@ -5,6 +5,7 @@
 //! - `/api/weather` the forecast and the clouds seen from space
 //! - `/api/assistant` Moli, the conversation that acts and picks what to show
 //! - `/api/automations` automations (graphs), their runs and Moli's drafts
+//! - `/api/changes` what agents and people changed in the configuration, and « Défaire »
 //! - `/api/events` server-sent events: a snapshot, then every change
 //! - `/api/session` human sessions (PIN) — what makes a click a human's
 //! - `/mcp`      Model Context Protocol (streamable HTTP) for any agent
@@ -22,6 +23,7 @@ mod assistant;
 mod automations;
 mod caller;
 pub mod captures;
+mod changes;
 mod dashboard;
 mod guard;
 mod home;
@@ -296,6 +298,21 @@ fn people(
     (Arc::new(humans), gate, persons)
 }
 
+/// The history of configuration changes and « Défaire » (`changes`).
+fn changes_routes() -> Router<Hub> {
+    Router::new()
+        .route("/api/changes", get(changes::list))
+        .route("/api/changes/{id}/undo", post(changes::undo_change))
+        .route(
+            "/api/changes/sessions/{session}/undo",
+            post(changes::undo_session),
+        )
+        .route(
+            "/api/changes/points/{id}/restore",
+            post(changes::restore_point),
+        )
+}
+
 /// Moli: the conversation, the voice, its history and its settings.
 /// The automations: saving, approving (a person), Moli's drafts and proposals.
 fn automation_routes(humans: &Arc<session::Sessions>) -> Router<Hub> {
@@ -391,6 +408,7 @@ pub fn router(hub: Hub, shutdown: CancellationToken, options: &Options) -> Route
         .route("/api/energy/series", get(rest::energy_series))
         .merge(assistant_routes())
         .merge(automation_routes(&humans))
+        .merge(changes_routes())
         .route("/api/events", get(sse::events))
         .nest_service(
             "/mcp",
