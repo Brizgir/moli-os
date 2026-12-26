@@ -255,6 +255,8 @@
   "automatismes.editeur.chargement": "Loading…",
   "automatismes.editeur.retour": "Back",
   "automatismes.editeur.retour_liste": "Back to automations",
+  "automatismes.editeur.phrase_tout": "Read the whole sentence",
+  "automatismes.editeur.phrase_moins": "Fold",
   "automatismes.editeur.nom": "Name",
   "automatismes.editeur.nouveau_nom": "New automation",
   "automatismes.editeur.auteur.assistant": "Created by Moli",

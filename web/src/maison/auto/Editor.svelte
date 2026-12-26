@@ -278,6 +278,15 @@
     changed('edit');
   }
 
+  // On a computer the column scrolls with the page: a step picked on the
+  // drawing brings its settings back in sight.
+  $effect(() => {
+    if (!selectedNode?.id || phone.current) return;
+    requestAnimationFrame(() => {
+      if (side && side.getBoundingClientRect().top < 0) side.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  });
+
   function pickStep(node) {
     selected = { kind: 'node', id: node.id };
     requestAnimationFrame(() => side?.scrollIntoView({ block: 'start' }));
@@ -333,6 +342,11 @@
   const status = $derived(
     !a?.id ? 'new' : meta.live ? 'live' : !meta.approved ? 'draft' : !a.enabled ? 'off' : 'live',
   );
+  // Validated and unchanged: a long sentence folds. Before that, all of it is
+  // shown: it is what the person approves.
+  let whole = $state(false);
+  const settled = $derived(!!a?.id && meta.approved && !dirty && !meta.proposal);
+  const folds = $derived(settled && (check.summary?.length ?? 0) > 320);
   // Their words: `automatismes.etat.<status>` and `automatismes.editeur.auteur.<author>`.
   const AUTHORS = ['assistant', 'import'];
 
@@ -380,14 +394,17 @@
     </header>
 
     <section class="sentence" class:bad={errors.length}>
-      <p>{check.summary || '…'}</p>
+      <p class:folded={folds && !whole}>{check.summary || '…'}</p>
+      {#if folds}
+        <button class="link more" aria-expanded={whole} onclick={() => (whole = !whole)}>{whole ? t('automatismes.editeur.phrase_moins') : t('automatismes.editeur.phrase_tout')}</button>
+      {/if}
       {#if meta.proposal}
         <Proposal proposal={meta.proposal} before={check.summary} ondone={(done) => (done?.deleted ? (location.hash = '#/automatismes') : load())} />
       {/if}
       {#if check.protected?.length}
         <p class="warn"><Icon name="lock" size={16} />{t('automatismes.editeur.protegee', { pieces: check.protected.join(', ') })}</p>
       {/if}
-      {#if renamed.length}
+      {#if renamed.length && !settled}
         <p class="small names"><Icon name="info" size={15} />{t('automatismes.editeur.noms_donnes')}
           {#each renamed as r, i (r.id)}{i ? t('automatismes.editeur.noms_sep') : ' '}{t('automatismes.editeur.nom_donne', { nom: r.name, natif: r.native })} <code>{r.id}</code>{/each}.
           {t('automatismes.editeur.noms_verifier')}</p>
@@ -522,7 +539,7 @@
     display: grid;
     grid-template: auto auto 1fr / minmax(0, 1fr);
     gap: 14px;
-    height: calc(100dvh - 56px);
+    min-height: calc(100dvh - 56px);
   }
 
   .top {
@@ -657,6 +674,18 @@
     line-height: 1.45;
   }
 
+  .sentence > p.folded {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+
+  .more {
+    justify-self: start;
+  }
+
   .sentence.bad > p:first-child {
     color: var(--ink-2);
   }
@@ -702,13 +731,14 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 360px;
     gap: var(--sp-4);
-    /* Under a long sentence the drawing keeps its room: the page scrolls. */
-    min-height: 480px;
+    align-items: start;
   }
 
+  /* The page scrolls, not the column on the right; the drawing stays in sight. */
   .canvas-wrap {
-    min-height: 0;
-    height: 100%;
+    position: sticky;
+    top: var(--sp-4);
+    height: clamp(420px, 100dvh - 190px, 900px);
   }
 
   .side {
@@ -716,8 +746,6 @@
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 14px;
-    overflow-y: auto;
-    min-height: 0;
     padding-bottom: 80px;
   }
 
@@ -901,21 +929,13 @@
   }
 
   @media (max-width: 1179.98px) {
-    .editor {
-      height: auto;
-    }
-
     .body {
       grid-template-columns: minmax(0, 1fr);
-      min-height: 0;
     }
 
     .canvas-wrap {
+      position: static;
       height: 62dvh;
-    }
-
-    .side {
-      overflow: visible;
     }
   }
 

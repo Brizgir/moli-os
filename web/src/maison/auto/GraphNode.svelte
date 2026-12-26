@@ -27,6 +27,7 @@
   class:live
   class:problem
   class:trigger={isTrigger(node.type)}
+  class:forks={outs.some((port) => PORT_LABEL[port])}
   style="left:{node.x}px; top:{node.y}px; width:{NODE_W}px; height:{NODE_H}px"
   role="button"
   tabindex="0"
@@ -82,6 +83,11 @@
     transition: box-shadow 0.2s var(--ease), transform 0.2s var(--ease);
     --fam: var(--ink-3);
     --fam-soft: var(--surface-2);
+  }
+
+  /* Room for « oui / non » beside the ports. */
+  .forks {
+    padding-right: 40px;
   }
 
   .node:active {

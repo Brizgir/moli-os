@@ -238,6 +238,8 @@
   "automatismes.editeur.chargement": "Chargement…",
   "automatismes.editeur.retour": "Retour",
   "automatismes.editeur.retour_liste": "Retour aux automatismes",
+  "automatismes.editeur.phrase_tout": "Lire toute la phrase",
+  "automatismes.editeur.phrase_moins": "Replier",
   "automatismes.editeur.nom": "Nom",
   "automatismes.editeur.nouveau_nom": "Nouvel automatisme",
   "automatismes.editeur.auteur.assistant": "Créé par Moli",
