@@ -1809,6 +1809,24 @@ impl Hub {
         &self,
         device: &DeviceId,
     ) -> Result<crate::media::Image, crate::media::SnapshotError> {
+        self.image(device, None).await
+    }
+
+    /// An image for an alert: one kept from before `since` (ms) is not
+    /// given for new; the camera is asked again.
+    pub async fn camera_image_since(
+        &self,
+        device: &DeviceId,
+        since: i64,
+    ) -> Result<crate::media::Image, crate::media::SnapshotError> {
+        self.image(device, Some(since)).await
+    }
+
+    async fn image(
+        &self,
+        device: &DeviceId,
+        since: Option<i64>,
+    ) -> Result<crate::media::Image, crate::media::SnapshotError> {
         use crate::media::SnapshotError;
         let source = {
             let model = self.read();
@@ -1832,11 +1850,16 @@ impl Hub {
         let mut last = slot.lock().await;
         if let Some((at, image)) = last.as_ref()
             && at.elapsed() < IMAGE_FRESH
+            && since.is_none_or(|since| image.taken.is_none_or(|taken| taken >= since))
         {
             return Ok(image.clone());
         }
         // Battery cameras wake up for an image: be patient.
-        match tokio::time::timeout(std::time::Duration::from_secs(20), source.snapshot()).await {
+        let asked = match since {
+            Some(since) => source.snapshot_since(since),
+            None => source.snapshot(),
+        };
+        match tokio::time::timeout(std::time::Duration::from_secs(20), asked).await {
             Ok(Ok(image)) => {
                 *last = Some((Instant::now(), image.clone()));
                 Ok(image)

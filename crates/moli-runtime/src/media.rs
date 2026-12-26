@@ -31,6 +31,12 @@ impl std::fmt::Debug for Image {
 /// Produces a fresh image on demand.
 pub trait SnapshotSource: std::fmt::Debug + Send + Sync + 'static {
     fn snapshot(&self) -> BoxFuture<'_, anyhow::Result<Image>>;
+
+    /// The same for an alert: an image kept from before `since` (ms) will
+    /// not do. A source that always takes a new one has nothing to add.
+    fn snapshot_since(&self, _since: i64) -> BoxFuture<'_, anyhow::Result<Image>> {
+        self.snapshot()
+    }
 }
 
 /// A document to print (a page, a photo), in a format the printer takes.

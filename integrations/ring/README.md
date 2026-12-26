@@ -71,8 +71,12 @@ une fois et rangé chiffré dans le coffre, jamais dans un fichier ni au journal
 La carte Ring de Système dit où en sont les alertes : **actives**, ou **en repli sur le
 sondage** (serveur push injoignable, port 5228 bloqué, Ring qui n'envoie rien) ; Moli se
 reconnecte tout seul, de plus en plus espacé (2 s à 5 min). Le sondage reste toujours là comme
-filet : toutes les 30 s tant que les alertes marchent, à son rythme normal (`poll`) dès
+filet : toutes les 30 s une fois que Ring a vraiment envoyé un événement, à son rythme normal (`poll`) dès
 qu'elles tombent. Un même événement n'est jamais annoncé deux fois (reçu puis lu, ou l'inverse).
+
+Connecté sans rien recevoir (vu fin 2026 chez Moli comme chez ring-client-api, son ticket 1829) :
+dans l'appli Ring, Centre de contrôle → Appareils clients autorisés, retirer Moli et les entrées
+en trop, puis reconnecter Ring dans Système. Cela règle la plupart des cas, pas tous.
 
 Ring n'envoie que ce que l'appli est réglée pour notifier : si les alertes de mouvement d'un
 appareil sont coupées dans l'appli Ring, ses mouvements ne viennent que par le sondage. Dès

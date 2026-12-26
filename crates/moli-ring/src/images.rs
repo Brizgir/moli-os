@@ -88,7 +88,8 @@ impl Images {
         }
     }
 
-    async fn take(&self) -> anyhow::Result<Image> {
+    /// `alert`: only an image from then on is good enough, whatever the gap.
+    async fn take(&self, alert: Option<i64>) -> anyhow::Result<Image> {
         let mut cache = self.cache.lock().await;
         let gap = if self.battery && cache.fresh {
             BATTERY_GAP
@@ -97,11 +98,13 @@ impl Images {
         };
         if let (Some(asked), Some((_, image))) = (cache.asked, &cache.image)
             && asked.elapsed() < gap
+            && alert.is_none_or(|at| image.taken.is_some_and(|t| t >= at - JUST_NOW))
         {
             return Ok(image.clone());
         }
         cache.asked = Some(Instant::now());
-        let since = i64::try_from(moli_core::now_ms()).unwrap_or(i64::MAX) - JUST_NOW;
+        let now = || i64::try_from(moli_core::now_ms()).unwrap_or(i64::MAX);
+        let since = alert.unwrap_or_else(now) - JUST_NOW;
         cache.fresh = false;
         if let Some((at, image)) = self.take_now(since).await? {
             cache.fresh = true;
@@ -226,6 +229,10 @@ impl Images {
 
 impl SnapshotSource for Images {
     fn snapshot(&self) -> BoxFuture<'_, anyhow::Result<Image>> {
-        Box::pin(self.take())
+        Box::pin(self.take(None))
+    }
+
+    fn snapshot_since(&self, since: i64) -> BoxFuture<'_, anyhow::Result<Image>> {
+        Box::pin(self.take(Some(since)))
     }
 }

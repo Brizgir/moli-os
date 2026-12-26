@@ -523,6 +523,13 @@ fn lost(ctx: &DriverCtx, session: &Session) {
     }
 }
 
+/// A timer that never catches up on the ticks it missed.
+fn every(first: Instant, pace: Duration) -> tokio::time::Interval {
+    let mut timer = tokio::time::interval_at(first, pace);
+    timer.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    timer
+}
+
 /// The events, devices, health and modes, read until stopped or Ring
 /// fails.
 async fn watch(
@@ -545,6 +552,9 @@ async fn watch(
     let mut resets: HashMap<(DeviceId, &'static str), Instant> = HashMap::new();
     poll.reset_immediately();
     let mut push_up = false;
+    // Whether the push ever brought an event: connected proves nothing, Ring
+    // may send none. Until then the poll keeps its own pace.
+    let mut proven = false;
     // Events the poll told while the push was up.
     let mut missed = 0;
     // Until when the poll keeps its own pace (the push missed an event).
@@ -564,14 +574,20 @@ async fn watch(
                     set_text(ctx, account, "push", if push_up { "active" } else { "fallback" });
                     tracing::info!(instance = %ctx.instance(), active = push_up, "ring instant alerts");
                     // The new pace from now on; at once when the push fell.
-                    let pace = config.pace(push_up, wary.is_some());
+                    let pace = config.pace(push_up && proven, wary.is_some());
                     let first = if push_up { Instant::now() + pace } else { Instant::now() };
-                    poll = tokio::time::interval_at(first, pace);
-                    poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
+                    poll = every(first, pace);
                 }
                 Heard::Notified(p) => {
                     if notified(ctx, session, &mut resets, &p) {
                         missed = 0;
+                    }
+                    if !proven {
+                        proven = true;
+                        set_text(ctx, account, "push", "active");
+                        tracing::info!(instance = %ctx.instance(), "ring push brings events");
+                        let pace = config.pace(true, wary.is_some());
+                        poll = every(Instant::now() + pace, pace);
                     }
                 }
             },
@@ -590,8 +606,10 @@ async fn watch(
                     // while, a motion is then seen in `poll` s, not 30.
                     if wary.is_none() {
                         tracing::info!(instance = %ctx.instance(), "ring push missed an event: polling faster");
-                        poll = tokio::time::interval_at(now + config.poll(), config.poll());
-                        poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
+                        poll = every(now + config.poll(), config.poll());
+                    }
+                    if !proven {
+                        set_text(ctx, account, "push", "fallback");
                     }
                     wary = Some(now + WARY);
                     missed += told;
@@ -603,9 +621,8 @@ async fn watch(
                     }
                 } else if wary.is_some_and(|until| until <= now) {
                     wary = None;
-                    let pace = config.pace(push_up, false);
-                    poll = tokio::time::interval_at(now + pace, pace);
-                    poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
+                    let pace = config.pace(push_up && proven, false);
+                    poll = every(now + pace, pace);
                 }
             }
             _ = devices.tick() => discover(ctx, session).await?,
@@ -1321,6 +1338,16 @@ mod tests {
         assert_eq!(image.taken, Some(now + 2000));
         settle().await;
         assert_ne!(text(&hub, "ring:10000001/image_at"), Some(first));
+
+        // An alert, a moment later: the image just kept is from before it.
+        a_real_second();
+        *net.taken.lock().unwrap() = Some(now + 20_000);
+        net.push("GET /snapshots/next/10000001", 200, &JPEG);
+        let image = hub.camera_image_since(&bell, now + 20_000).await.unwrap();
+        assert_eq!(
+            (image.bytes.as_slice(), image.taken),
+            (&JPEG[..], Some(now + 20_000))
+        );
         cancel.cancel();
         let _ = std::fs::remove_file(&vault);
     }

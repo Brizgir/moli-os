@@ -729,6 +729,9 @@ const BEFORE_THE_TEXT: Duration = Duration::from_millis(1500);
 /// An image taken this long before the message says when it was taken: a
 /// doorbell on battery may only have an older one to give.
 const OLD_IMAGE: i64 = 60_000;
+/// On Telegram, an image from further back shows what was there before the
+/// alert: a new one is awaited.
+const BEFORE_IT: i64 = 10_000;
 
 /// The image of `camera` for a message, or what the step says about it.
 /// `late`: the chats a late image follows to (none: it is waited for a
@@ -746,7 +749,7 @@ async fn joined(
         SNAPSHOT_WAIT
     };
     let asked = jiff::Timestamp::now().as_millisecond();
-    let why = match (snapshot(autos, camera, wait).await, late) {
+    let why = match (snapshot(autos, camera, wait, asked).await, late) {
         // An old one is no news: a new one is asked for, and follows.
         (Snapshot::Here(image), Some(chats)) if is_old(&image, asked) => {
             let coming = tokio::spawn(async move { Ok(Arc::unwrap_or_clone(image)) });
@@ -788,7 +791,7 @@ fn follows(
 
 /// Whether an image was taken long before the message that asked for it.
 fn is_old(image: &Image, asked: i64) -> bool {
-    image.taken.is_some_and(|taken| asked - taken >= OLD_IMAGE)
+    image.taken.is_some_and(|taken| asked - taken > BEFORE_IT)
 }
 
 /// An image being fetched.
@@ -804,7 +807,7 @@ enum Snapshot {
 }
 
 /// One image from `camera` for a message, waited for `wait` at most.
-async fn snapshot(autos: &Automations, camera: &str, wait: Duration) -> Snapshot {
+async fn snapshot(autos: &Automations, camera: &str, wait: Duration, asked: i64) -> Snapshot {
     let device = DeviceId::from(camera);
     // Read again as it leaves: a camera moved into a protected room since
     // the approval gives no image.
@@ -817,7 +820,7 @@ async fn snapshot(autos: &Automations, camera: &str, wait: Duration) -> Snapshot
         return Snapshot::Missing(tr!("moteur.canal.image_protegee", piece = protection));
     }
     let hub = autos.0.hub.clone();
-    let mut coming = tokio::spawn(async move { hub.camera_image(&device).await });
+    let mut coming = tokio::spawn(async move { hub.camera_image_since(&device, asked).await });
     match tokio::time::timeout(wait, &mut coming).await {
         Ok(done) => match fetched(done) {
             Ok(image) => Snapshot::Here(image),
@@ -881,7 +884,7 @@ async fn follow(
         if autos.0.hub.protected_room(&camera).is_some() {
             return;
         }
-        got = fetched(Ok(autos.0.hub.camera_image(&camera).await));
+        got = fetched(Ok(autos.0.hub.camera_image_since(&camera, asked).await));
     }
     let image = match got {
         Ok(image) => image,
