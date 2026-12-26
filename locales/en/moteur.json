@@ -199,5 +199,8 @@
   "moteur.proposition.a_corriger": "This automation has problems to fix before it can run.",
   "moteur.proposition.pas_valide": "This automation is not on: it has to be approved first.",
   "moteur.verif.image_protegee": "{camera} is in “{piece}”, protected: its image never leaves the house.",
-  "moteur.canal.image_protegee": "camera in “{piece}”, protected"
+  "moteur.canal.image_protegee": "camera in “{piece}”, protected",
+  "moteur.canal.image_suit": "the image of {camera} follows",
+  "moteur.canal.image_prise": "Image taken at {heure}, before the alert.",
+  "moteur.canal.image_ancienne": "Image from another day, taken at {heure}."
 }

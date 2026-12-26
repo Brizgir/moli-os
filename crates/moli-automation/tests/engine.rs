@@ -851,22 +851,28 @@ async fn a_proposal_about_a_changed_automation_is_dropped() {
 #[derive(Debug)]
 struct CameraAndPhone {
     broken: bool,
+    /// A doorbell on battery: its image comes this late, taken long before.
+    slow: Option<Duration>,
     room: &'static str,
 }
 
 #[derive(Debug)]
 struct Lens {
     broken: bool,
+    slow: Option<Duration>,
 }
 
 impl moli_runtime::media::SnapshotSource for Lens {
     fn snapshot(&self) -> BoxFuture<'_, anyhow::Result<moli_runtime::media::Image>> {
         Box::pin(async move {
             anyhow::ensure!(!self.broken, "camera asleep");
+            if let Some(slow) = self.slow {
+                tokio::time::sleep(slow).await;
+            }
             Ok(moli_runtime::media::Image {
                 content_type: "image/jpeg".into(),
                 bytes: vec![0xFF, 0xD8, 0xFF, 0xD9],
-                taken: None,
+                taken: self.slow.map(|_| 1_700_000_000_000),
             })
         })
     }
@@ -895,6 +901,7 @@ impl Driver for CameraAndPhone {
                 &camera,
                 Arc::new(Lens {
                     broken: self.broken,
+                    slow: self.slow,
                 }) as Arc<dyn moli_runtime::media::SnapshotSource>,
             );
             ctx.upsert_device(Device {
@@ -906,7 +913,7 @@ impl Driver for CameraAndPhone {
                 description: None,
                 native_room: None,
                 members: Vec::new(),
-                points: ["push", "push_alert"]
+                points: ["push", "push_alert", "notify"]
                     .map(|key| PointSpec {
                         key: key.into(),
                         label: "Notification".into(),
@@ -972,6 +979,14 @@ async fn with_camera(broken: bool) -> (Hub, Automations, CancellationToken) {
 
 /// The door camera in `room` ("Chambre" is protected).
 async fn camera_in(room: &'static str, broken: bool) -> (Hub, Automations, CancellationToken) {
+    camera(room, broken, None).await
+}
+
+async fn camera(
+    room: &'static str,
+    broken: bool,
+    slow: Option<Duration>,
+) -> (Hub, Automations, CancellationToken) {
     let (hub, autos, cancel) = setup_with_options(HubOptions {
         guard: moli_runtime::guard::GuardPolicy {
             protected_rooms: vec!["Chambre".into()],
@@ -984,7 +999,7 @@ async fn camera_in(room: &'static str, broken: bool) -> (Hub, Automations, Cance
     spawn_driver(
         &hub,
         InstanceId::from("maison"),
-        Arc::new(CameraAndPhone { broken, room }),
+        Arc::new(CameraAndPhone { broken, slow, room }),
         cancel.clone(),
     );
     for _ in 0..200 {
@@ -1050,6 +1065,41 @@ async fn a_camera_that_does_not_answer_never_keeps_the_text_from_leaving() {
         "{:?}",
         step.detail
     );
+}
+
+/// A doorbell on battery takes seconds to give an image: on Telegram the text
+/// leaves at once, the image follows and says when it was taken.
+#[tokio::test]
+async fn a_late_image_follows_its_text_on_telegram() {
+    let (hub, autos, _c) = camera("Entrée", false, Some(Duration::from_secs(3))).await;
+    let mut graph = with_the_door("maison:porte");
+    graph["nodes"][1]["channels"] = serde_json::json!(["telegram"]);
+    let a = approved(&autos, graph).await;
+    autos
+        .run_now(&a.id, false, Some(&a.fingerprint()), HUMAN)
+        .await
+        .unwrap();
+    let run = after_the_message(&hub, &autos, &a.id).await;
+    let sent = || {
+        let state = hub.state(&PointId::from("maison:mine/notify"));
+        match state.map(|s| s.value) {
+            Some(Value::Text(text)) => text.to_string(),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(sent(), "Porte\nOn sonne", "the text did not wait");
+    let step = run.steps.iter().find(|s| s.node == "n").unwrap();
+    assert_eq!(step.status, StepStatus::Done);
+    assert!(step.detail.as_deref().unwrap().contains("suit"));
+    for _ in 0..500 {
+        if sent().contains("image/jpeg") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let late = sent();
+    assert!(late.starts_with("Porte\nImage d'un autre jour"), "{late}");
+    assert!(late.ends_with("[image/jpeg 4]"), "{late}");
 }
 
 /// A protected room's camera: refused at the check, so nobody approves it.

@@ -199,5 +199,8 @@
   "moteur.proposition.a_corriger": "Cet automatisme a des problèmes à corriger avant de tourner.",
   "moteur.proposition.pas_valide": "Cet automatisme n’est pas actif : il faut d’abord le valider.",
   "moteur.verif.image_protegee": "{camera} est dans « {piece} », protégée : son image ne quitte jamais la maison.",
-  "moteur.canal.image_protegee": "caméra dans « {piece} », protégée"
+  "moteur.canal.image_protegee": "caméra dans « {piece} », protégée",
+  "moteur.canal.image_suit": "l'image de {camera} suit",
+  "moteur.canal.image_prise": "Image prise à {heure}, avant l'alerte.",
+  "moteur.canal.image_ancienne": "Image d'un autre jour, prise à {heure}."
 }

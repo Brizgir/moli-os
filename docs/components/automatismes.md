@@ -111,7 +111,10 @@ lui fait perdre sa validation, la maison est prévenue (notice dans le dashboard
   `notify`, le message part dans la maison.
 - Image jointe (`image`) : l'id d'un appareil qui donne des images (une caméra), jamais une
   adresse libre. Au moment du nœud, si le message part par Telegram, le moteur demande **une**
-  image au hub et l'attend 5 s au plus. Sans elle, le texte part quand même et l'étape le dit
+  image au hub et l'attend 1,5 s. Si elle tarde (une sonnette sur batterie met jusqu'à 10 s),
+  le texte part tout de suite et la photo suit dans un second message ; vers les téléphones
+  seuls, l'attente est de 5 s et rien ne suit. Une image prise plus d'une minute avant le
+  message dit son heure. Sans image, le texte part quand même et l'étape le dit
   (« sans l'image de … »), sans échouer. L'image va au pilote à côté de la commande
   (`Hub::command_with_image`, champ `attachment` de `CommandRequest`) : même garde, même journal
   (le texte seul, jamais l'image), rien sur disque.

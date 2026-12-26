@@ -7,7 +7,7 @@ use std::time::Duration;
 use moli_core::{DeviceId, Notice, Origin, PointId, Value};
 use moli_i18n::tr;
 use moli_runtime::CommandError;
-use moli_runtime::media::Image;
+use moli_runtime::media::{Image, SnapshotError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use tokio_util::sync::CancellationToken;
@@ -646,18 +646,26 @@ async fn notify(
     }
     let mut failures = Vec::new();
     let mut note = None;
+    let telegram = channels.contains(&Channel::Telegram) && !messengers.is_empty();
+    let heading = title.unwrap_or_else(|| a.name.clone());
     // The camera's image, once for every channel that carries one; only when
-    // one of them is asked. Late or missing, the text leaves without it.
+    // one of them is asked. Late or missing, the text leaves without it; on
+    // Telegram a late one then follows by itself.
     let picture = match image {
-        Some(camera)
-            if channels.contains(&Channel::Telegram) || channels.contains(&Channel::Telephone) =>
-        {
-            snapshot(autos, camera)
-                .await
-                .map_err(|why| note = Some(why))
-                .ok()
+        Some(camera) if telegram || channels.contains(&Channel::Telephone) => {
+            let late = telegram.then_some(messengers.as_slice());
+            let (picture, why) = joined(autos, a, camera, &heading, late).await;
+            note = why;
+            picture
         }
         _ => None,
+    };
+    let dated = picture
+        .as_deref()
+        .and_then(|image| taken_before(autos, image));
+    let body = match dated {
+        Some(when) => format!("{heading}\n{message}\n{when}"),
+        None => format!("{heading}\n{message}"),
     };
     let mut say =
         async |points: Vec<PointId>, text: String, what: &str, picture: Option<&Arc<Image>>| {
@@ -694,20 +702,13 @@ async fn notify(
         let text: String = message.chars().take(500).collect();
         say(autos.speakers(), text, &tr!("moteur.canal.annonce"), None).await;
     }
-    let heading = title.unwrap_or_else(|| a.name.clone());
     if channels.contains(&Channel::Telegram) {
-        say(
-            messengers,
-            format!("{heading}\n{message}"),
-            "Telegram",
-            picture.as_ref(),
-        )
-        .await;
+        say(messengers, body.clone(), "Telegram", picture.as_ref()).await;
     }
     if channels.contains(&Channel::Telephone) {
         say(
             autos.phones(),
-            format!("{heading}\n{message}"),
+            body,
             &tr!("moteur.canal.telephone"),
             picture.as_ref(),
         )
@@ -722,10 +723,62 @@ async fn notify(
 
 /// How long a message waits for its camera's image: the text matters more.
 const SNAPSHOT_WAIT: Duration = Duration::from_secs(5);
+/// The same when a late image can follow the text (Telegram): just enough
+/// for a camera that answers at once, so both make one message.
+const BEFORE_THE_TEXT: Duration = Duration::from_millis(1500);
+/// An image taken this long before the message says when it was taken: a
+/// doorbell on battery may only have an older one to give.
+const OLD_IMAGE: i64 = 60_000;
 
-/// One image from `camera` for a message, or why it goes without (the
-/// step says so; the text leaves all the same).
-async fn snapshot(autos: &Automations, camera: &str) -> Result<Arc<Image>, String> {
+/// The image of `camera` for a message, or what the step says about it.
+/// `late`: the chats a late image follows to (none: it is waited for a
+/// little longer, then left).
+async fn joined(
+    autos: &Automations,
+    a: &Automation,
+    camera: &str,
+    heading: &str,
+    late: Option<&[PointId]>,
+) -> (Option<Arc<Image>>, Option<String>) {
+    let wait = if late.is_some() {
+        BEFORE_THE_TEXT
+    } else {
+        SNAPSHOT_WAIT
+    };
+    let why = match (snapshot(autos, camera, wait).await, late) {
+        (Snapshot::Here(image), _) => return (Some(image), None),
+        (Snapshot::Late(coming), Some(chats)) => {
+            tokio::spawn(follow(
+                autos.clone(),
+                a.name.clone(),
+                heading.to_owned(),
+                chats.to_vec(),
+                DeviceId::from(camera),
+                coming,
+            ));
+            return (None, Some(tr!("moteur.canal.image_suit", camera = camera)));
+        }
+        (Snapshot::Late(_), None) => tr!("moteur.canal.image_trop_lente"),
+        (Snapshot::Missing(why), _) => why,
+    };
+    let note = tr!("moteur.canal.sans_image", camera = camera, erreur = why);
+    (None, Some(note))
+}
+
+/// An image being fetched.
+type Coming = tokio::task::JoinHandle<Result<Image, SnapshotError>>;
+
+/// What became of the image asked for a message.
+enum Snapshot {
+    Here(Arc<Image>),
+    /// Not there after the wait; still on its way.
+    Late(Coming),
+    /// None will come, and why.
+    Missing(String),
+}
+
+/// One image from `camera` for a message, waited for `wait` at most.
+async fn snapshot(autos: &Automations, camera: &str, wait: Duration) -> Snapshot {
     let device = DeviceId::from(camera);
     // Read again as it leaves: a camera moved into a protected room since
     // the approval gives no image.
@@ -735,23 +788,93 @@ async fn snapshot(autos: &Automations, camera: &str) -> Result<Arc<Image>, Strin
             protection,
             "notify: protected camera, message sent without its image"
         );
-        return Err(tr!(
-            "moteur.canal.sans_image",
-            camera = camera,
-            erreur = tr!("moteur.canal.image_protegee", piece = protection)
-        ));
+        return Snapshot::Missing(tr!("moteur.canal.image_protegee", piece = protection));
     }
-    let why = match tokio::time::timeout(SNAPSHOT_WAIT, autos.0.hub.camera_image(&device)).await {
-        Ok(Ok(image)) => return Ok(Arc::new(image)),
-        Ok(Err(e)) => e.to_string(),
-        Err(_) => tr!("moteur.canal.image_trop_lente"),
+    let hub = autos.0.hub.clone();
+    let mut coming = tokio::spawn(async move { hub.camera_image(&device).await });
+    match tokio::time::timeout(wait, &mut coming).await {
+        Ok(done) => match fetched(done) {
+            Ok(image) => Snapshot::Here(image),
+            Err(why) => {
+                tracing::warn!(camera, why, "notify: message sent without its image");
+                Snapshot::Missing(why)
+            }
+        },
+        Err(_) => Snapshot::Late(coming),
+    }
+}
+
+fn fetched(
+    done: Result<Result<Image, SnapshotError>, tokio::task::JoinError>,
+) -> Result<Arc<Image>, String> {
+    match done {
+        Ok(Ok(image)) => Ok(Arc::new(image)),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// « Image prise à 19 h 43 », for an image older than the message.
+fn taken_before(autos: &Automations, image: &Image) -> Option<String> {
+    let taken = image.taken?;
+    let now = jiff::Timestamp::now().as_millisecond();
+    if now - taken < OLD_IMAGE {
+        return None;
+    }
+    let at = jiff::Timestamp::from_millisecond(taken)
+        .ok()?
+        .to_zoned(autos.0.tz.clone());
+    let hour = clock(at.hour(), at.minute());
+    // Another day's image must not pass for this one's.
+    if at.date() == jiff::Timestamp::now().to_zoned(autos.0.tz.clone()).date() {
+        Some(tr!("moteur.canal.image_prise", heure = hour))
+    } else {
+        Some(tr!("moteur.canal.image_ancienne", heure = hour))
+    }
+}
+
+/// The image that came after its text, sent alone to the same chats (the
+/// hub gives up on a camera by itself after 20 s).
+async fn follow(
+    autos: Automations,
+    actor: String,
+    heading: String,
+    messengers: Vec<PointId>,
+    camera: DeviceId,
+    coming: Coming,
+) {
+    let image = match fetched(coming.await) {
+        Ok(image) => image,
+        Err(why) => {
+            tracing::warn!(camera = %camera, why, "notify: the image never came");
+            return;
+        }
     };
-    tracing::warn!(camera, why, "notify: message sent without its image");
-    Err(tr!(
-        "moteur.canal.sans_image",
-        camera = camera,
-        erreur = why
-    ))
+    // Its room may have been protected meanwhile.
+    if autos.0.hub.protected_room(&camera).is_some() {
+        return;
+    }
+    let text = match taken_before(&autos, &image) {
+        Some(when) => format!("{heading}\n{when}"),
+        None => heading,
+    };
+    for point in messengers {
+        let value = Value::Text(text.clone().into());
+        let sent = autos
+            .0
+            .hub
+            .command_with_image(
+                &point,
+                value,
+                Origin::Automation,
+                Some(actor.clone()),
+                Arc::clone(&image),
+            )
+            .await;
+        if let Err(e) = sent {
+            tracing::warn!(point = %point, error = %e, "notify: late image not sent");
+        }
+    }
 }
 
 #[cfg(test)]
